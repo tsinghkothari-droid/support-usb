@@ -28,7 +28,9 @@ The local audit trail is useful for review; it is not tamper-proof against the o
 ## Transport
 
 OpenSSH uses a dedicated identity, no agent forwarding, no inherited user SSH config, and strict host-key verification.
-Only literal IP addresses are accepted in v0.1. SSH commands are non-interactive.
+SSH connects to a literal IP address. An owner-saved local hostname can supply a new address after a diagnostic connection fails.
+The original host key and account must work at that address before the console saves it. Repair commands are never retried through discovery.
+SSH commands are non-interactive.
 Output is bounded in memory to 64 KiB per stream while excess output is drained.
 Timeouts end the local SSH process. Existing SSH sessions may leave a remote process running; the isolated Linux guard additionally kills its command process group.
 

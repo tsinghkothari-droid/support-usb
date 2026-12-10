@@ -223,6 +223,24 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.store.device(device["id"]), device | {"active": False})
 
 
+    def test_failed_diagnostic_recovers_using_only_the_saved_local_name(self):
+        device = self.store.pair(pair_data(local_hostname=" Test-PC.local. "))
+        attempted_hosts = []
+
+        def runner(candidate, identity, packet):
+            attempted_hosts.append(candidate["host"])
+            self.assertEqual(candidate["host_key"], device["host_key"])
+            self.assertEqual(packet["name"], "system")
+            return {"exit_code": 0 if candidate["host"] == "192.0.2.43" else 255, "timed_out": False}
+
+        with patch("support_usb.transport.resolve_local", return_value=["192.0.2.42", "192.0.2.43"]) as lookup:
+            result = Service(self.store, runner).diagnose(device["id"], "system")
+        lookup.assert_called_once_with("test-pc.local")
+        self.assertEqual(attempted_hosts, [device["host"], "192.0.2.42", "192.0.2.43"])
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(self.store.device(device["id"]), device | {"host": "192.0.2.43"})
+
+
 class GuardTests(unittest.TestCase):
     def setUp(self):
         self.policy = {"mode": "diagnostics", "expires": 1100}

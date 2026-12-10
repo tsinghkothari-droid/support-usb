@@ -73,6 +73,7 @@ $("reconnect-open").onclick = () => {
   const form = $("reconnect-form");
   form.dataset.target = device.id;
   form.elements.host.value = device.host;
+  form.elements.local_hostname.value = device.local_hostname || "";
   $("reconnect-target").textContent = device.label + " · " + device.fingerprint;
   $("reconnect-error").textContent = "";
   $("reconnect-dialog").showModal();
@@ -90,7 +91,10 @@ $("reconnect-form").onsubmit = async e => {
   $("reconnect-close").disabled = true;
   $("reconnect-error").textContent = "";
   try {
-    const device = await api("devices/" + form.dataset.target + "/reconnect", {host: form.elements.host.value.trim()});
+    const device = await api("devices/" + form.dataset.target + "/reconnect", {
+      host: form.elements.host.value.trim(),
+      local_hostname: form.elements.local_hostname.value.trim()
+    });
     $("reconnect-dialog").close();
     await refresh();
     message("Verified and reconnected " + device.label + " at " + device.host + ".");
