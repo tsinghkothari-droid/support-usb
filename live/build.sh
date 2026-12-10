@@ -49,6 +49,8 @@ xfce4-terminal
 iproute2
 ethtool
 rfkill
+pciutils
+usbutils
 util-linux
 ca-certificates
 PACKAGES

@@ -46,7 +46,7 @@ Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall except
 - **USB missing from the boot menu.** Use a port on the computer itself. Try another port or another USB drive if the device disappears.
 - **Unable to find a medium containing a live file system.** The kernel started but could not find the live filesystem. Check the image checksum and try a direct image write if you used a multi-boot loader.
 - **Desktop does not load.** Try a text console with Ctrl+Alt+F2. Use the live account `support` and password `live`.
-- **Wi-Fi or SSH is unavailable.** Open **Check network** on the live desktop. From a text console, run `python3 /opt/support-usb/Network-Check.py`. Check for a blocked wireless radio, missing adapter, or missing address. Use wired Ethernet if the adapter needs firmware that the image lacks.
+- **Wi-Fi or SSH is unavailable.** Open **Check network** on the live desktop. From a text console, run `python3 /opt/support-usb/Network-Check.py`. Check whether Linux sees the adapter, shows an active driver, and has an IP address. The report also shows blocked wireless radios. Use wired Ethernet if the Wi-Fi adapter cannot start.
 
 The [Debian live-boot manual](https://manpages.debian.org/trixie/live-boot-doc/live-boot.7.en.html) describes live filesystem discovery and boot options.
 
