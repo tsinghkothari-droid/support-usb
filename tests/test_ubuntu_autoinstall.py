@@ -32,7 +32,7 @@ class AutoinstallTests(unittest.TestCase):
 
             def path_at_fixture(path):
                 replacements = {"/sys/class/dmi/id/product_uuid": machine, "/autoinstall.yaml": config}
-                return replacements.get(path, Path(path))
+                return replacements[path] if path in replacements else type(root)(path)
 
             moved_disk = target.disk | {"path": "/dev/sdb"}
             with (
