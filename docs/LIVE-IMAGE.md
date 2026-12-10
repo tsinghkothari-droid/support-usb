@@ -32,6 +32,7 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
    Installing Ventoy formats the selected drive. Confirm the correct drive in that tool.
 4. Copy `live-image-amd64.hybrid.iso` and the exported support folder to that USB.
 5. Use the target's firmware boot menu to boot the image. Connect Wi-Fi through the desktop network menu.
+   The image's default boot entry starts after five seconds.
 6. Open **Start support session**. Select the exported `controller.pub` if prompted.
 7. Enter the controller's reachable IP. Choose the access mode. Compare the fingerprint in the owner console.
 8. Open **Stop support session** when finished. Powering off the live environment also ends access.
