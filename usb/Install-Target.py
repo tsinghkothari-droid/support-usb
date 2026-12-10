@@ -19,7 +19,8 @@ def identifier(value):
 
 
 def available(device):
-    if device.get("mountpoints") != [None]:
+    mountpoints = device.get("mountpoints")
+    if not isinstance(mountpoints, list) or any(point is not None for point in mountpoints):
         return False
     return all(
         child.get("type") == "part" and available(child)

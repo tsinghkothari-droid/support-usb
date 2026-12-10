@@ -37,11 +37,18 @@ class InstallTargetTests(unittest.TestCase):
         for changed in (
             self.disk | {"ro": True},
             self.disk | {"tran": "usb"},
+            self.disk | {"mountpoints": None},
             self.disk | {"children": [self.part | {"mountpoints": ["[SWAP]"]}]},
             self.disk | {"children": [self.part | {"children": [{"type": "crypt"}]}]},
         ):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 verify([changed], self.record, MACHINE)
+
+    def test_empty_mount_lists_match_an_unmounted_disk_with_a_hardware_identifier(self):
+        blank = self.disk | {"mountpoints": [], "ptuuid": None, "children": []}
+        record = capture([blank], "/dev/sda", MACHINE)
+        self.assertEqual(record["disk"]["wwn"], "0x1234")
+        self.assertEqual(verify([blank], record, MACHINE), "/dev/sda")
 
     def test_windows_record_matches_guid_serial_and_capacity(self):
         windows_disk = self.disk | {

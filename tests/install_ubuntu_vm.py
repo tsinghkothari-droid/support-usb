@@ -1,9 +1,11 @@
 """Install Ubuntu Desktop in an isolated VM, then boot its installed disk."""
 
 import argparse
+import json
 from pathlib import Path
 import runpy
 import shutil
+import socket
 import subprocess
 from tempfile import TemporaryDirectory
 import sys
@@ -12,6 +14,7 @@ import time
 
 MACHINE = "fd025d6d-e616-45a2-88ae-3fd05337c2ce"
 SERIAL = "SUPPORT_USB_TARGET"
+TARGET_EUI = "0011223344556677"
 DISK_BYTES = 32 * 1024**3
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,7 +59,32 @@ WantedBy=graphical.target
 """
 
 
-def run_vm(command, log, timeout, marker, *, expect_installer=False):
+def capture_screen(monitor, path):
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(3)
+            connection.connect(str(monitor))
+            with connection.makefile("rwb") as stream:
+                if "QMP" not in json.loads(stream.readline()):
+                    return
+                commands = [
+                    {"execute": "qmp_capabilities"},
+                    {"execute": "screendump", "arguments": {"filename": str(path.resolve()), "format": "png"}},
+                ]
+                for command in commands:
+                    stream.write(json.dumps(command).encode() + b"\n")
+                    stream.flush()
+                    while response := stream.readline():
+                        result = json.loads(response)
+                        if "error" in result:
+                            return
+                        if "return" in result:
+                            break
+    except (OSError, ValueError):
+        print("Could not capture the guest display.", file=sys.stderr)
+
+
+def run_vm(command, log, timeout, marker, *, monitor, expect_installer=False):
     try:
         print(f"Starting {log.stem} with a {timeout}s limit", flush=True)
         deadline = time.monotonic() + timeout
@@ -81,6 +109,10 @@ def run_vm(command, log, timeout, marker, *, expect_installer=False):
                     break
                 else:
                     raise subprocess.TimeoutExpired(command, timeout)
+            except (RuntimeError, subprocess.SubprocessError):
+                if guest.poll() is None:
+                    capture_screen(monitor, log.with_suffix(".png"))
+                raise
             finally:
                 if guest.poll() is None:
                     guest.kill()
@@ -98,7 +130,8 @@ def build_seed(work):
     recipe = runpy.run_path(ROOT / "usb" / "Ubuntu-Autoinstall.py")
     record = {
         "version": 1, "machine": MACHINE,
-        "disk": {"serial": SERIAL, "wwn": "", "size": DISK_BYTES, "partition_table": "", "partitions": []},
+        "disk": {"serial": SERIAL, "wwn": f"eui.{TARGET_EUI}", "size": DISK_BYTES,
+                 "partition_table": "", "partitions": []},
     }
     password = subprocess.check_output(
         ["openssl", "passwd", "-6", "-stdin"], input="disposable-vm-only\n", text=True,
@@ -149,6 +182,7 @@ def main():
                             f"/casper/{filename}", str(work / filename)], check=True)
         seed_iso = build_seed(work)
         nvram = work / "vars.fd"
+        monitor = work / "qmp.sock"
         shutil.copyfile("/usr/share/OVMF/OVMF_VARS_4M.fd", nvram)
         target, other, blank = (work / f"{name}.qcow2" for name in ("target", "other", "blank"))
         for image in (target, other, blank):
@@ -156,13 +190,15 @@ def main():
         qemu = [
             "qemu-system-x86_64", "-machine", "q35", "-accel", args.accel, "-smp", "4", "-m", "6144",
             "-uuid", MACHINE, "-vga", "virtio", "-display", "none", "-monitor", "none", "-serial", "stdio",
-            "-nic", "none",
+            "-nic", "none", "-qmp", f"unix:{monitor},server=on,wait=off",
             "-no-reboot", "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
             "-drive", f"if=pflash,format=raw,file={nvram}",
             "-drive", f"if=none,format=qcow2,id=other,file={other}",
-            "-device", "nvme,drive=other,serial=SUPPORT_USB_OTHER",
+            "-device", "nvme,id=other-controller,serial=SUPPORT_USB_OTHER",
+            "-device", "nvme-ns,bus=other-controller,drive=other,nsid=1,eui64=0x0011223344556688",
             "-drive", f"if=none,format=qcow2,id=target,file={target}",
-            "-device", f"nvme,drive=target,serial={SERIAL},bootindex=1",
+            "-device", f"nvme,id=target-controller,serial={SERIAL}",
+            "-device", f"nvme-ns,bus=target-controller,drive=target,nsid=1,eui64=0x{TARGET_EUI},bootindex=1",
         ]
         install = qemu + [
             "-kernel", str(work / "vmlinuz"), "-initrd", str(work / "initrd"),
@@ -173,8 +209,10 @@ def main():
             "-drive", f"if=none,id=seed,format=raw,media=cdrom,readonly=on,file={seed_iso}",
             "-device", "ide-cd,bus=ide.1,drive=seed",
         ]
-        run_vm(install, args.logs / "ubuntu-install.log", 1500, "SUPPORT_USB_INSTALL_COMPLETE", expect_installer=True)
-        run_vm(qemu, args.logs / "ubuntu-first-boot.log", 300, "SUPPORT_USB_INSTALLED_BOOT_OK")
+        run_vm(install, args.logs / "ubuntu-install.log", 1500, "SUPPORT_USB_INSTALL_COMPLETE",
+               monitor=monitor, expect_installer=True)
+        monitor.unlink(missing_ok=True)
+        run_vm(qemu, args.logs / "ubuntu-first-boot.log", 300, "SUPPORT_USB_INSTALLED_BOOT_OK", monitor=monitor)
         subprocess.run(["qemu-img", "compare", str(blank), str(other)], check=True)
         print("PASS: installed Ubuntu Desktop booted from the intended disk and left the other disk blank")
 
