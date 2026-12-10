@@ -100,6 +100,10 @@ PY
 fi
 
 install -m 0755 "$source_dir/support-usb-hermes" /usr/local/bin/support-usb-hermes
+install -m 0755 "$source_dir/support-usb-hermes-desktop" /usr/local/bin/support-usb-hermes-desktop
+install -d -m 0755 /usr/local/share/applications
+install -m 0644 "$source_dir/support-usb-hermes-web.desktop" "$source_dir/support-usb-hermes-terminal.desktop" \
+    /usr/local/share/applications/
 install -m 0644 "$source_dir/support-usb-hermes.service" /etc/systemd/system/support-usb-hermes.service
 systemctl daemon-reload
 systemctl enable --now support-usb-hermes.service

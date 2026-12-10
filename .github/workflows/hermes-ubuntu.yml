@@ -23,6 +23,8 @@ jobs:
           test "$(sudo systemctl show support-usb-hermes.service -p NoNewPrivileges --value)" = yes
           test "$(ss -Hltn 'sport = :9120' | awk '{print $4}')" = '127.0.0.1:9120'
           sudo support-usb-hermes --help >/dev/null
+          test -x /usr/local/bin/support-usb-hermes-desktop
+          test -r /usr/local/share/applications/support-usb-hermes-web.desktop
       - name: Verify repeated setup and a gateway restart
         run: |
           sudo bash provision/hermes/install.sh

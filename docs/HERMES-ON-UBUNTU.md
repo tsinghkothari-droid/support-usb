@@ -30,6 +30,9 @@ sudo support-usb-hermes --tui
 
 ## Open the graphical interface
 
+Open **Hermes** from Ubuntu Applications. The launcher asks for your Ubuntu administrator password if needed.
+For the terminal interface, open **Hermes Terminal** in the same menu.
+
 Run `sudo support-usb-hermes webapp --no-open` and open the printed link in your browser.
 Keep its sign-in link private. The listener uses `127.0.0.1:9120`.
 

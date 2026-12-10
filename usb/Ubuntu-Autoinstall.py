@@ -175,7 +175,8 @@ def hermes_stage():
     source = Path(__file__).with_name("hermes")
     if not source.is_dir():
         source = Path(__file__).resolve().parents[1] / "provision" / "hermes"
-    checkout = ("install.sh", "support-usb-hermes", "support-usb-hermes.service")
+    checkout = ("install.sh", "support-usb-hermes", "support-usb-hermes.service", "support-usb-hermes-desktop",
+                "support-usb-hermes-web.desktop", "support-usb-hermes-terminal.desktop")
     units = ("support-usb-hermes-bootstrap.service", "support-usb-hermes-bootstrap.timer")
     files = {f"usr/local/lib/support-usb-hermes/{name}": (source / name).read_text() for name in checkout}
     files.update({f"etc/systemd/system/{name}": (source / name).read_text() for name in units})

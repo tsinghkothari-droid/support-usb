@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hermes
+Comment=Open the local Hermes web workspace
+Exec=/usr/local/bin/support-usb-hermes-desktop web
+Icon=web-browser
+Terminal=true
+Categories=Utility;
