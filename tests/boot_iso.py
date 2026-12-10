@@ -65,8 +65,9 @@ def main():
                 while time.monotonic() < deadline:
                     match = re.search(pattern, buffer)
                     if match:
+                        matched = bytes(match.group())
                         del buffer[:match.end()]
-                        return
+                        return matched
                     if guest.poll() is not None:
                         raise RuntimeError(f"QEMU stopped with {guest.returncode}")
                     ready, _, _ = select.select([guest.stdout], [], [], 1)
@@ -84,11 +85,13 @@ def main():
                 guest.stdin.flush()
 
             try:
-                wait_for(rb"support-usb login:")
-                send("support")
-                wait_for(rb"Password:", 30)
-                send("live")
-                wait_for(rb"support@support-usb.*\$", 60)
+                prompt = wait_for(rb"support-usb login:|support@support-usb[^\n]*\$")
+                if b"login:" in prompt:
+                    send("support")
+                    prompt = wait_for(rb"Password:|support@support-usb[^\n]*\$", 60)
+                    if b"Password:" in prompt:
+                        send("live")
+                        wait_for(rb"support@support-usb[^\n]*\$", 60)
                 payload = base64.b64encode(GUEST_CHECK.encode()).decode()
                 send("printf %s " + payload + " | base64 -d > /tmp/support-boot-check.py; sudo python3 /tmp/support-boot-check.py")
                 wait_for(rb"SUPPORT_USB_BOOT_OK", 240)
