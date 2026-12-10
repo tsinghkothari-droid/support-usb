@@ -28,6 +28,8 @@ root_device=$(findmnt -n -o SOURCE /)
 disk=$(lsblk -n -o PKNAME "$root_device")
 test "$(lsblk -dn -o SERIAL "/dev/$disk")" = SUPPORT_USB_TARGET
 systemctl is-active --quiet display-manager.service
+systemctl is-enabled --quiet support-usb-hermes-bootstrap.timer
+test -s /usr/local/lib/support-usb-hermes/install.sh
 echo SUPPORT_USB_INSTALLED_BOOT_OK
 systemctl --no-block poweroff
 """
@@ -67,8 +69,8 @@ def build_seed(work):
     password = subprocess.check_output(
         ["openssl", "passwd", "-6", "-stdin"], input="disposable-vm-only\n", text=True,
     ).strip()
-    document = recipe["seed"](record, "support-vm", "operator", password)
-    document["autoinstall"]["late-commands"] = [
+    document = recipe["seed"](record, "support-vm", "operator", password, with_hermes=True)
+    document["autoinstall"]["late-commands"] += [
         ["python3", "-c",
          "from pathlib import Path; import sys; p = Path(sys.argv[1]); "
          "p.write_text(sys.argv[2]); p.chmod(int(sys.argv[3], 8))",

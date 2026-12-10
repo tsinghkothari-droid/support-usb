@@ -47,6 +47,34 @@ print("Verified the selected installation disk.")
 """
 
 
+HERMES_STAGE = """
+import json
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+for relative, content in json.loads(sys.argv[2]).items():
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+    path.chmod(0o644)
+"""
+
+
+def hermes_stage():
+    source = Path(__file__).with_name("hermes")
+    if not source.is_dir():
+        source = Path(__file__).resolve().parents[1] / "provision" / "hermes"
+    checkout = ("install.sh", "support-usb-hermes", "support-usb-hermes.service")
+    units = ("support-usb-hermes-bootstrap.service", "support-usb-hermes-bootstrap.timer")
+    files = {f"usr/local/lib/support-usb-hermes/{name}": (source / name).read_text() for name in checkout}
+    files.update({f"etc/systemd/system/{name}": (source / name).read_text() for name in units})
+    return [
+        ["python3", "-c", HERMES_STAGE, "/target", json.dumps(files)],
+        ["systemctl", "--root=/target", "enable", "support-usb-hermes-bootstrap.timer"],
+    ]
+
+
 def wifi_network(mac, ssid, password, *, hidden=False):
     if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", mac):
         raise ValueError("Enter the Wi-Fi adapter's permanent MAC address")
@@ -73,7 +101,7 @@ def wifi_network(mac, ssid, password, *, hidden=False):
     }
 
 
-def seed(record, hostname, username, password_hash, *, interactive_network=False, network=None):
+def seed(record, hostname, username, password_hash, *, interactive_network=False, network=None, with_hermes=False):
     if not isinstance(record, dict) or record.get("version") != 1:
         raise ValueError("Select a version 1 record from Install-Target.py")
     disk = record.get("disk")
@@ -101,6 +129,8 @@ def seed(record, hostname, username, password_hash, *, interactive_network=False
     }
     if network is not None:
         document["autoinstall"]["network"] = network
+    if with_hermes:
+        document["autoinstall"]["late-commands"] = hermes_stage()
     return document
 
 
@@ -114,6 +144,7 @@ def main():
     parser.add_argument("--wifi-mac", help="Permanent MAC address of the target Wi-Fi adapter")
     parser.add_argument("--wifi-ssid", help="Exact Wi-Fi network name")
     parser.add_argument("--wifi-hidden", action="store_true", help="Connect to a hidden Wi-Fi network")
+    parser.add_argument("--with-hermes", action="store_true", help="Install Hermes automatically after Ubuntu boots")
     args = parser.parse_args()
     if (args.wifi_mac is None) != (args.wifi_ssid is None) or (args.wifi_hidden and args.wifi_mac is None):
         parser.error("Provide both --wifi-mac and --wifi-ssid to configure Wi-Fi.")
@@ -137,7 +168,7 @@ def main():
             network = wifi_network(args.wifi_mac, args.wifi_ssid, getpass("Wi-Fi password: "),
                                    hidden=args.wifi_hidden)
         document = seed(record, args.hostname, args.username, password_hash,
-                        interactive_network=args.interactive_network, network=network)
+                        interactive_network=args.interactive_network, network=network, with_hermes=args.with_hermes)
         fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as output:
             json.dump(document, output, indent=2)

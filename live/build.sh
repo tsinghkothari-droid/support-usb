@@ -59,6 +59,7 @@ firmware-atheros
 PACKAGES
 fi
 cp -R "$source_dir/usb/." config/includes.chroot/opt/support-usb/
+cp -R "$source_dir/provision/hermes" config/includes.chroot/opt/support-usb/hermes
 for file in __init__.py transport.py process.py diagnostics.py guard.py; do
     cp "$source_dir/support_usb/$file" config/includes.chroot/opt/support-usb/support_usb/
 done

@@ -75,3 +75,20 @@ class AutoinstallTests(unittest.TestCase):
         self.assertEqual(wifi["match"], {"macaddress": "02:00:00:aa:bb:cc"})
         self.assertEqual(wifi["access-points"], {name: {"password": "fake passphrase", "hidden": True}})
         self.assertEqual(document["autoinstall"]["interactive-sections"], [])
+
+    def test_optional_hermes_seed_stages_bundled_installer_and_retry_timer(self):
+        target = test_install_target.InstallTargetTests()
+        target.setUp()
+        config = recipe["seed"](target.record, "test-pc", "operator", "$6$fake", with_hermes=True)
+        stage, enable = config["autoinstall"]["late-commands"]
+        self.assertEqual(enable, ["systemctl", "--root=/target", "enable", "support-usb-hermes-bootstrap.timer"])
+        with TemporaryDirectory() as directory:
+            stage[3] = directory
+            subprocess.run(stage, check=True)
+            root = Path(directory)
+            install = root / "usr/local/lib/support-usb-hermes/install.sh"
+            timer = root / "etc/systemd/system/support-usb-hermes-bootstrap.timer"
+            service = timer.with_suffix(".service")
+            self.assertEqual(install.read_text(), (Path(__file__).parents[1] / "provision/hermes/install.sh").read_text())
+            self.assertIn("OnUnitInactiveSec=5min", timer.read_text())
+            self.assertIn("ConditionPathExists=!/var/lib/support-usb-hermes/first-boot-ready", service.read_text())

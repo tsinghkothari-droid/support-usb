@@ -18,6 +18,7 @@ Test the recipe on a disposable computer first.
    Use the adapter's permanent address from `ethtool -P INTERFACE`. The network name is case-sensitive.
    Add `--wifi-hidden` for a hidden network. Add `--interactive-network` to choose or change Wi-Fi in the installer.
    Leave the network options out for offline installation.
+   Add `--with-hermes` to start [Hermes setup](HERMES-ON-UBUNTU.md) automatically on the first boot.
 5. Verify an official Ubuntu Desktop 24.04 image. Put the seed on writable Ubuntu installer media next to the
    `casper` directory. A raw image write may leave the installer volume read-only.
    Use the [Ubuntu configuration delivery guide](https://canonical-subiquity.readthedocs-hosted.com/en/latest/tutorial/providing-autoinstall.html)
@@ -25,7 +26,11 @@ Test the recipe on a disposable computer first.
 6. Boot the chosen computer from the Ubuntu installer and review its erase confirmation.
    The installer checks the recorded machine and disk before using the storage layout.
 7. When the installation powers off, remove the installer media. Start the computer from its internal drive.
-   Connect Wi-Fi if needed. Configure Hermes after Ubuntu starts. Remove the seed from the media before sharing it.
+   Connect Wi-Fi if needed. Remove the seed from the media before sharing it.
+
+With `--with-hermes`, the first boot installs Hermes when the network is available. If setup fails,
+it retries after five minutes. Check progress with `sudo journalctl -u support-usb-hermes-bootstrap -f`.
+The gateway runs before login once setup completes. Connect your model account in Hermes when ready.
 
 If disk verification fails, read the early-command error in the installer logs. Check the original disk and its
 partition layout before creating a replacement record. Mounting a partition or activating a disk mapping makes
