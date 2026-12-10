@@ -8,7 +8,7 @@ fi
 if ! command -v uv >/dev/null 2>&1; then
     printf 'Install uv from https://docs.astral.sh/uv/ then open this launcher again.\n'
     printf 'Press Enter to close.'
-    read -r answer
+    read -r _reply
     exit 1
 fi
 exec uv run --locked python -m support_usb serve --open
