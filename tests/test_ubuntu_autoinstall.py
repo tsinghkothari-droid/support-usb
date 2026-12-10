@@ -1,0 +1,64 @@
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import test_install_target
+
+
+recipe = runpy.run_path(Path(__file__).resolve().parents[1] / "usb" / "Ubuntu-Autoinstall.py")
+
+
+class AutoinstallTests(unittest.TestCase):
+    def run_guard(self, *, same_machine):
+        target = test_install_target.InstallTargetTests()
+        target.setUp()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            machine = root / "product_uuid"
+            machine.write_text(test_install_target.MACHINE if same_machine else "12345678-1234-1234-1234-123456789abd")
+            document = recipe["seed"](target.record, "test-pc", "operator", "$6$fake")
+            config = root / "autoinstall.yaml"
+            original = json.dumps(document)
+            config.write_text(original)
+            _, _, command, source, record = document["autoinstall"]["early-commands"][0]
+            self.assertEqual(document["autoinstall"]["storage"]["layout"]["match"],
+                             {"path": "/dev/support-usb-unverified"})
+
+            def path_at_fixture(path):
+                replacements = {"/sys/class/dmi/id/product_uuid": machine, "/autoinstall.yaml": config}
+                return replacements.get(path, Path(path))
+
+            moved_disk = target.disk | {"path": "/dev/sdb"}
+            with (
+                patch("pathlib.Path", side_effect=path_at_fixture),
+                patch.dict(sys.modules, {"yaml": SimpleNamespace(safe_load=json.loads)}),
+                patch.object(sys, "argv", ["-c", source, record]),
+                patch.object(subprocess, "run"),
+                patch.object(subprocess, "check_output", side_effect=[
+                    json.dumps({"blockdevices": [moved_disk]}), "ID_SERIAL=Example_[123]\n",
+                ]) as commands,
+            ):
+                if same_machine:
+                    exec(compile(command, "autoinstall guard", "exec"), {})
+                else:
+                    with self.assertRaisesRegex(SystemExit, "different computer"):
+                        exec(compile(command, "autoinstall guard", "exec"), {})
+                    self.assertEqual(commands.call_count, 1)
+            if same_machine:
+                settings = json.loads(config.read_text())["autoinstall"]
+                self.assertEqual(settings["storage"]["layout"]["match"],
+                                 {"path": "/dev/sdb", "serial": "Example_[[]123]"})
+            else:
+                self.assertEqual(config.read_text(), original)
+
+    def test_guard_updates_storage_for_verified_disk(self):
+        self.run_guard(same_machine=True)
+
+    def test_guard_aborts_before_storage_on_different_machine(self):
+        self.run_guard(same_machine=False)

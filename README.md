@@ -115,6 +115,9 @@ Your client must expose the MCP tools to that chat. Model providers and API cost
 
 Read [SECURITY.md](SECURITY.md) for the threat model and [the architecture](docs/ARCHITECTURE.md) for extension points.
 
+For a dedicated Ubuntu Desktop computer, see the [experimental disk-bound installation recipe](docs/UBUNTU-INSTALL.md).
+The separate recipe requires an owner-selected disk and Ubuntu installer media.
+
 ## Development
 
 ```sh
