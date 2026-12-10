@@ -195,6 +195,51 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.calls, [])
 
+    def test_reconnect_uses_saved_ssh_identity_and_preserves_lease(self):
+        device = self.store.pair(pair_data())
+        url = f"/api/devices/{device['id']}/reconnect"
+        self.assertEqual(self.client.post(url, json={"host": "192.0.2.42"}).status_code, 403)
+        updated = self.client.post(url, json={"host": "192.0.2.42"}, headers=self.headers).json()
+        attempted, request = self.calls[0]
+        self.assertEqual(attempted["host"], "192.0.2.42")
+        self.assertEqual(attempted["host_key"], device["host_key"])
+        self.assertEqual(request["operation"], "diagnostic")
+        self.assertEqual(request["name"], "system")
+        self.assertEqual(updated, device | {"host": "192.0.2.42"})
+
+    def test_reconnect_does_not_save_a_failed_or_revoked_address(self):
+        device = self.store.pair(pair_data())
+        service = Service(self.store, lambda *args: {"exit_code": 255, "timed_out": False})
+        with self.assertRaises(ValueError):
+            service.reconnect(device["id"], "192.0.2.42")
+        self.assertEqual(self.store.device(device["id"]), device)
+
+        def revoke_during_probe(*args):
+            self.store.revoke(device["id"])
+            return {"exit_code": 0, "timed_out": False}
+
+        with self.assertRaises(PermissionError):
+            Service(self.store, revoke_during_probe).reconnect(device["id"], "192.0.2.42")
+        self.assertEqual(self.store.device(device["id"]), device | {"active": False})
+
+
+    def test_failed_diagnostic_recovers_using_only_the_saved_local_name(self):
+        device = self.store.pair(pair_data(local_hostname=" Test-PC.local. "))
+        attempted_hosts = []
+
+        def runner(candidate, identity, packet):
+            attempted_hosts.append(candidate["host"])
+            self.assertEqual(candidate["host_key"], device["host_key"])
+            self.assertEqual(packet["name"], "system")
+            return {"exit_code": 0 if candidate["host"] == "192.0.2.43" else 255, "timed_out": False}
+
+        with patch("support_usb.transport.resolve_local", return_value=["192.0.2.42", "192.0.2.43"]) as lookup:
+            result = Service(self.store, runner).diagnose(device["id"], "system")
+        lookup.assert_called_once_with("test-pc.local")
+        self.assertEqual(attempted_hosts, [device["host"], "192.0.2.42", "192.0.2.43"])
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(self.store.device(device["id"]), device | {"host": "192.0.2.43"})
+
 
 class GuardTests(unittest.TestCase):
     def setUp(self):

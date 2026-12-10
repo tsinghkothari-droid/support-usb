@@ -29,6 +29,7 @@ function render() {
   $("work-title").textContent = device?.label || "Ready when you are";
   $("session-detail").textContent = device ? (device.active ? (device.mode === "delegated" ? "Timed AI control enabled" : device.mode === "assisted" ? "Approved repairs enabled" : "Diagnostics only") + " · expires " + new Date(device.expires * 1000).toLocaleTimeString() : "This session has ended. Pair again to restore access.") : "Pair a computer to run diagnostics and request repairs.";
   $("revoke").disabled = !device?.active;
+  $("reconnect-open").disabled = !device?.active;
   $("command").disabled = $("propose").disabled = !device?.active || device.mode === "diagnostics";
   document.querySelectorAll("[data-diagnostic]").forEach(b => b.disabled = !device?.active || (b.dataset.diagnostic === "installer" && device.platform === "windows"));
   $("jobs").replaceChildren();
@@ -67,6 +68,44 @@ $("lock").onclick = () => { sessionStorage.removeItem("support-usb-token"); toke
 $("refresh").onclick = () => refresh().catch(e => message(e.message, true));
 $("pair-open").onclick = () => $("pair-dialog").showModal();
 $("pair-close").onclick = () => $("pair-dialog").close();
+$("reconnect-open").onclick = () => {
+  const device = current();
+  const form = $("reconnect-form");
+  form.dataset.target = device.id;
+  form.elements.host.value = device.host;
+  form.elements.local_hostname.value = device.local_hostname || "";
+  $("reconnect-target").textContent = device.label + " · " + device.fingerprint;
+  $("reconnect-error").textContent = "";
+  $("reconnect-dialog").showModal();
+  form.elements.host.select();
+};
+$("reconnect-close").onclick = () => $("reconnect-dialog").close();
+$("reconnect-dialog").addEventListener("cancel", e => {
+  if ($("reconnect-submit").disabled) e.preventDefault();
+});
+$("reconnect-form").onsubmit = async e => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const submit = $("reconnect-submit");
+  submit.disabled = true;
+  $("reconnect-close").disabled = true;
+  $("reconnect-error").textContent = "";
+  try {
+    const device = await api("devices/" + form.dataset.target + "/reconnect", {
+      host: form.elements.host.value.trim(),
+      local_hostname: form.elements.local_hostname.value.trim()
+    });
+    $("reconnect-dialog").close();
+    await refresh();
+    message("Verified and reconnected " + device.label + " at " + device.host + ".");
+  } catch (error) {
+    if ($("reconnect-dialog").open) $("reconnect-error").textContent = error.message;
+    else message(error.message, true);
+  } finally {
+    submit.disabled = false;
+    $("reconnect-close").disabled = false;
+  }
+};
 $("pair-form").elements.platform.onchange = e => { if (e.target.value === "windows") { $("pair-form").elements.transport.value = "ssh"; $("pair-form").elements.port.value = 22; $("pair-form").elements.username.value = ""; } };
 $("scan").onclick = async () => { const f = $("pair-form").elements; $("scan").disabled = true; $("pair-error").textContent = ""; try { scanned = await api("scan", {host:f.host.value, port:Number(f.port.value)}); $("scan-result").textContent = scanned.fingerprint + "\nCompare with the target. A scan alone does not verify identity."; } catch (e) { $("pair-error").textContent = e.message; } finally { $("scan").disabled = false; } };
 $("pair-form").onsubmit = async e => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.target)); data.port = Number(data.port); data.minutes = Number(data.minutes); if (!scanned || scanned.host !== data.host || scanned.port !== data.port) { $("pair-error").textContent = "Read the host key for this address and port first."; return; } data.host_key = scanned.host_key; try { const d = await api("devices", data); selected = d.id; $("pair-dialog").close(); await refresh(); message("Paired " + d.label + ". Run a diagnostic to check the connection."); } catch (e) { $("pair-error").textContent = e.message; } };

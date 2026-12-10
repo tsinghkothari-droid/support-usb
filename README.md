@@ -74,6 +74,11 @@ Connect the controller and target through a trusted reachable network or an owne
 Enter the target IP, SSH port, account, and access mode in **Pair a computer**.
 Read the host key, then compare its fingerprint with the target's screen before pairing.
 If the key differs, stop and investigate. A host-key scan alone does not establish identity.
+If the computer receives a new IP during its session, select **Reconnect** and enter the new address.
+The console saves it after a diagnostic succeeds through the original SSH key and account.
+Save the computer's `.local` hostname when pairing or reconnecting to recover from future address changes.
+If a diagnostic cannot reach the current address, the console resolves that name and tries up to two addresses.
+The original SSH identity and session expiry still apply.
 
 ## Connect an AI
 
