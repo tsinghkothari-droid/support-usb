@@ -37,6 +37,10 @@ class Approval(BaseModel):
     digest: str
 
 
+class Reconnect(BaseModel):
+    host: str
+
+
 def create_app(store, runner=transport.execute):
     app = FastAPI(title="Support USB", docs_url=None, redoc_url=None, openapi_url=None)
     service = Service(store, runner)
@@ -108,6 +112,10 @@ def create_app(store, runner=transport.execute):
     def revoke(identifier: str):
         store.revoke(identifier)
         return {"revoked": True}
+
+    @app.post("/api/devices/{identifier}/reconnect", dependencies=auth)
+    def reconnect(identifier: str, data: Reconnect):
+        return service.reconnect(identifier, data.host)
 
     @app.post("/api/devices/{identifier}/diagnose/{name}", dependencies=auth)
     def diagnose(identifier: str, name: str):

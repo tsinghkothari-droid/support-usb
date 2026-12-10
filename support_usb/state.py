@@ -120,6 +120,23 @@ class Store:
             db.execute("UPDATE jobs SET status='revoked' WHERE device_id=? AND status='pending'", (identifier,))
         self.record("revoked", identifier)
 
+    def save_verified_address(self, device, host):
+        identifier = device["id"]
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM devices WHERE id=?", (identifier,)).fetchone()
+            if row is None or row["revoked"] or row["expires"] <= time.time():
+                raise PermissionError("This support session has expired or was revoked")
+            document = json.loads(row["document"])
+            if document["host"] != device["host"]:
+                raise ValueError("The address changed during verification. Try again.")
+            document["host"] = host
+            db.execute("UPDATE devices SET document=? WHERE id=?", (json.dumps(document), identifier))
+            details = json.dumps({"previous_host": device["host"], "host": host})
+            db.execute("INSERT INTO audit(at,event,device_id,details) VALUES(?,?,?,?)",
+                       (time.time(), "device_reconnected", identifier, details))
+        return self.device(identifier)
+
     def propose(self, identifier, command):
         device = self.device(identifier, require_active=True)
         if device["mode"] not in ("assisted", "delegated"):

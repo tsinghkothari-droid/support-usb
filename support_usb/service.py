@@ -17,6 +17,16 @@ class Service:
         self.store.record("diagnostic_finished", device_id, {"name": name, "exit_code": result["exit_code"]})
         return result
 
+    def reconnect(self, device_id, address):
+        device = self.store.device(device_id, require_active=True)
+        host = transport.host_address(address)
+        command = diagnostic(device["platform"], "system")
+        result = self.runner(device | {"host": host}, self.store.identity,
+                             {"operation": "diagnostic", "name": "system", "command": command, "timeout": 10})
+        if result["exit_code"] != 0 or result["timed_out"]:
+            raise ValueError("Could not verify the saved SSH identity and sign in at this address.")
+        return self.store.save_verified_address(device, host)
+
     def run_command(self, device_id, command):
         device = self.store.device(device_id, require_active=True)
         if device["mode"] != "delegated":
