@@ -26,6 +26,13 @@ An AI can run fixed diagnostics and propose commands. Choose per-command approva
 This is a development prototype, not a finished commercial appliance.
 It cannot take control before an OS boots and networking works. It does not bypass login, firmware, encryption, or USB autorun restrictions.
 
+## Download the preview
+
+Get the [boot-tested development release](https://github.com/tsinghkothari-droid/support-usb/releases/tag/v0.1.0-alpha.8).
+Download `support-usb-source.zip` for the controller and `support-usb-amd64.iso` for the target's live desktop.
+The release includes SHA-256 checksums, a package manifest, and image-build metadata.
+Follow [the boot and pairing guide](docs/LIVE-IMAGE.md). No USB has to be erased to run the controller.
+
 ## Run the controller
 
 The controller currently targets macOS and Linux. Install Python 3.11+, [uv](https://docs.astral.sh/uv/), and an OpenSSH client.
@@ -126,4 +133,4 @@ The next steps are signed bootable releases, tested Windows session provisioning
 Each installation adapter must bind approval to a verified machine and disk identity. An insertion event is never sufficient disk-erasure consent.
 Commercial releases also need hardware tests, secure updates, incident response, and support policies.
 
-This project does not bundle Ventoy, a Linux ISO, proprietary model weights, or an AI subscription.
+The development release includes a Debian live ISO. It does not bundle Ventoy, proprietary model weights, or an AI subscription.

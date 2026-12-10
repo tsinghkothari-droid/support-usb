@@ -27,10 +27,10 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
 ## Boot and pair
 
 1. Verify the generated SHA256SUMS against the image you transfer. A self-generated checksum detects copy damage, not publisher authenticity.
-2. Boot-test in a VM first. Check both UEFI and legacy boot where supported.
+2. Published previews pass BIOS and UEFI VM checks. For a custom build, run both tests before use.
 3. Use a separate USB with enough space. Follow [Ventoy's official guide](https://www.ventoy.net/en/doc_start.html) to prepare it.
    Installing Ventoy formats the selected drive. Confirm the correct drive in that tool.
-4. Copy `live-image-amd64.hybrid.iso` and the exported support folder to that USB.
+4. Copy the ISO and the exported support folder to that USB. Releases name the ISO `support-usb-amd64.iso`; local builds use `live-image-amd64.hybrid.iso`.
 5. Use the target's firmware boot menu to boot the image. Connect Wi-Fi through the desktop network menu.
    The image's default boot entry starts after five seconds.
 6. Open **Start support session**. Select the exported `controller.pub` if prompted.
@@ -40,11 +40,13 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
 The owner console runs on a separate computer. A trusted VPN can provide reachability across networks.
 Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall exception.
 
-## Release checks still required
+## Validation and remaining release checks
 
-- Build and boot the complete image on an amd64 VM.
+The complete image passed BIOS and UEFI VM boot tests. Real SSH and systemd lifecycle tests also passed.
+See [VALIDATION.md](VALIDATION.md) for evidence and exact coverage.
+
 - Test firmware boot and Wi-Fi on representative Windows/Linux laptops.
-- Verify the isolated session expires, stops, and leaves the normal SSH service untouched.
+- Repeat session expiry and cleanup tests on physical hardware.
 - Test display scaling, keyboard layouts, accessibility, and sleep behavior.
 - Review each firmware license and ship the required notices.
 - Add signed artifacts, SBOMs, and an update/revocation process before a commercial release.

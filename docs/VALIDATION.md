@@ -2,7 +2,7 @@
 
 ## Controller and access controls
 
-The local unit suite passed on macOS with Python 3.13. It covers:
+All 28 local unit tests passed on macOS with Python 3.13. They cover:
 
 - Owner-token authentication, cross-origin requests, Host-header rejection, and content security policy.
 - Pairing fingerprint mismatch, address/username validation, session expiry, and revocation.
@@ -13,7 +13,8 @@ The local unit suite passed on macOS with Python 3.13. It covers:
 - Delegated AI execution requires explicit owner-selected mode; revocation and mode mismatch block it.
 - Installation planning without transport calls or disk writes.
 
-CI repeats the unit suite on macOS/Linux and Python 3.11/3.13. A workflow definition is not proof of a passing remote run.
+The [six-job CI run](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48627416404) passed at commit `964705d`.
+It ran the unit suite on macOS/Linux and Python 3.11/3.13, plus real SSH and systemd session tests.
 
 ## Graphical workflow
 
@@ -37,10 +38,17 @@ It refused arbitrary commands. Manual stop removed the session directory and pre
 A second session reached its real one-minute systemd deadline. Its listener closed, and cleanup succeeded after expiry.
 The desktop Zenity/PolicyKit prompts were not exercised in this headless container.
 
+## Complete live image
+
+The [live-image workflow](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48627415717) built the Debian 13 amd64 ISO from commit `964705d`.
+Both QEMU legacy BIOS and OVMF UEFI boot tests passed without boot-menu input.
+Each test verified XFCE startup, active LightDM and NetworkManager, and the masked normal SSH service.
+Each also started the actual temporary support endpoint, compared its host-key fingerprint, ran diagnostics, rejected arbitrary commands, and stopped the session.
+The virtual machines had no host disks attached. Their network adapter was virtual Ethernet; these results do not validate physical Wi-Fi hardware.
+
 ## Remaining gaps
 
 - No physical Windows target was available for end-to-end PowerShell testing.
-- The complete amd64 live ISO has not been built or boot-tested in this workspace.
 - Desktop permission prompts and physical-hardware lifecycle behavior still need validation.
 - Firmware, Secure Boot, disk encryption, Wi-Fi chipset coverage, and display drivers need a hardware matrix.
 - Internet relay, remote desktop, long-running repairs, and OS installation adapters are not implemented.
