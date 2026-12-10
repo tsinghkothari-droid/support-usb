@@ -120,6 +120,9 @@ The separate recipe requires an owner-selected disk and Ubuntu installer media.
 
 ## Development
 
+For an existing Ubuntu 24.04 computer, try the [Hermes installation recipe](docs/HERMES-ON-UBUNTU.md).
+It provisions the browser and terminal interfaces and enables the gateway at boot.
+
 ```sh
 uv sync --locked
 uv run python -m unittest discover -s tests -v

@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+[[ $EUID == 0 ]] || { echo 'Run sudo support-usb-hermes --help.' >&2; exit 1; }
+account=support-usb-hermes
+agent_home=/var/lib/support-usb-hermes/agent
+[[ $(id -u "$account") != 0 && $(id -Gn "$account") == "$account" &&
+    $(getent passwd "$account" | cut -d: -f6) == "$agent_home" ]] || exit 1
+exec /usr/sbin/runuser -u "$account" -- /usr/bin/env -i -C "$agent_home" \
+    HOME="$agent_home" HERMES_HOME="$agent_home/.hermes" USER="$account" LOGNAME="$account" \
+    SHELL=/bin/bash LANG=C.UTF-8 TERM="${TERM:-xterm-256color}" PATH="$agent_home/.local/bin:/usr/bin:/bin" \
+    "$agent_home/.local/bin/hermes" "$@"
