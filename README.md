@@ -29,7 +29,7 @@ It cannot take control before an OS boots and networking works. It does not bypa
 
 ## Download the preview
 
-Get the [boot-tested development release](https://github.com/tsinghkothari-droid/support-usb/releases/tag/v0.1.0-alpha.8).
+Get the newest preview from the [boot-tested development releases](https://github.com/tsinghkothari-droid/support-usb/releases).
 Download `support-usb-source.zip` for the controller and `support-usb-amd64.iso` for the target's live desktop.
 The release includes SHA-256 checksums, a package manifest, and image-build metadata.
 Follow [the boot and pairing guide](docs/LIVE-IMAGE.md). No USB has to be erased to run the controller.
