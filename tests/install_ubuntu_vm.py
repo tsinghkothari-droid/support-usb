@@ -30,6 +30,8 @@ test "$(lsblk -dn -o SERIAL "/dev/$disk")" = SUPPORT_USB_TARGET
 systemctl is-active --quiet display-manager.service
 systemctl is-enabled --quiet support-usb-hermes-bootstrap.timer
 test -s /usr/local/lib/support-usb-hermes/install.sh
+systemctl is-enabled --quiet support-usb-ssh.timer
+grep -qx 'AuthenticationMethods publickey' /etc/ssh/sshd_config.d/00-support-usb.conf
 test "$(DCONF_PROFILE=gdm dconf read /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type)" = "'nothing'"
 grep -qx 'HandleLidSwitchExternalPower=ignore' /etc/systemd/logind.conf.d/70-support-usb-ac.conf
 echo SUPPORT_USB_INSTALLED_BOOT_OK
@@ -76,7 +78,10 @@ def build_seed(work):
     password = subprocess.check_output(
         ["openssl", "passwd", "-6", "-stdin"], input="disposable-vm-only\n", text=True,
     ).strip()
-    document = recipe["seed"](record, "support-vm", "operator", password, with_hermes=True, keep_awake_on_ac=True)
+    key_path = work / "test-controller"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)], check=True)
+    document = recipe["seed"](record, "support-vm", "operator", password, with_hermes=True, keep_awake_on_ac=True,
+                              ssh_public_key=key_path.with_suffix(".pub").read_text())
     document["autoinstall"]["late-commands"] += [
         ["python3", "-c",
          "from pathlib import Path; import sys; p = Path(sys.argv[1]); "

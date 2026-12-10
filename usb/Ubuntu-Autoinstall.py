@@ -1,6 +1,7 @@
 """Create a private Ubuntu Desktop autoinstall seed for a recorded disk."""
 
 import argparse
+import base64
 from getpass import getpass
 import json
 import os
@@ -87,6 +88,72 @@ for name, fallback in defaults.items():
 """
 
 
+SSH_INSTALL = r"""#!/bin/sh
+set -eu
+account=$1
+key=$(cat /usr/local/lib/support-usb-ssh/controller.pub)
+runuser -u "$account" -- /bin/sh -c '
+    umask 077
+    mkdir -p "$HOME/.ssh"
+    chmod 0700 "$HOME/.ssh"
+    keys=$HOME/.ssh/authorized_keys
+    touch "$keys"
+    chmod 0600 "$keys"
+    grep -qxF -- "$1" "$keys" || printf "\n%s\n" "$1" >> "$keys"
+' sh "$key"
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update
+apt-get -o Acquire::Retries=2 -o DPkg::Lock::Timeout=180 install -y --no-install-recommends openssh-server
+install -d -m 0755 /run/sshd
+/usr/sbin/sshd -t
+systemctl enable --now ssh.socket
+"""
+
+
+def controller_key(value):
+    fields = value.strip().split()
+    if len(fields) < 2 or fields[0] != "ssh-ed25519" or "\n" in value.strip() or "\r" in value.strip():
+        raise ValueError("Select the exported controller.pub Ed25519 public key")
+    try:
+        raw = base64.b64decode(fields[1], validate=True)
+    except ValueError:
+        raise ValueError("The controller public key has invalid encoding") from None
+    if len(raw) != 51 or raw[:19] != b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20":
+        raise ValueError("The controller public key is not a valid Ed25519 key")
+    return " ".join(fields[:2])
+
+
+def ssh_stage(username, public_key):
+    service = (
+        "[Unit]\nDescription=Set up key-only Support USB SSH\n"
+        "Wants=network-online.target\nAfter=network-online.target cloud-final.service\n"
+        "ConditionPathExists=!/var/lib/support-usb-ssh/ready\n"
+        "[Service]\nType=oneshot\nUMask=0077\nStateDirectory=support-usb-ssh\nTimeoutStartSec=10min\n"
+        f"ExecStart=/bin/sh /usr/local/lib/support-usb-ssh/install.sh {username}\n"
+        "ExecStartPost=/usr/bin/touch /var/lib/support-usb-ssh/ready\n"
+    )
+    timer = (
+        "[Unit]\nDescription=Retry Support USB SSH setup\n"
+        "ConditionPathExists=!/var/lib/support-usb-ssh/ready\n"
+        "[Timer]\nOnBootSec=30s\nOnUnitInactiveSec=5min\n"
+        "[Install]\nWantedBy=timers.target\n"
+    )
+    files = {
+        "etc/ssh/sshd_config.d/00-support-usb.conf":
+            "PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n"
+            "AuthenticationMethods publickey\nAllowAgentForwarding no\nX11Forwarding no\n"
+            f"AllowTcpForwarding local\nPermitOpen 127.0.0.1:9120\nAllowUsers {username}\n",
+        "usr/local/lib/support-usb-ssh/controller.pub": controller_key(public_key) + "\n",
+        "usr/local/lib/support-usb-ssh/install.sh": SSH_INSTALL,
+        "etc/systemd/system/support-usb-ssh.service": service,
+        "etc/systemd/system/support-usb-ssh.timer": timer,
+    }
+    return [
+        ["python3", "-c", STAGE_FILES, "/target", json.dumps(files)],
+        ["systemctl", "--root=/target", "enable", "support-usb-ssh.timer"],
+    ]
+
+
 def ac_power_stage():
     files = {
         "etc/systemd/logind.conf.d/70-support-usb-ac.conf":
@@ -143,7 +210,7 @@ def wifi_network(mac, ssid, password, *, hidden=False):
 
 
 def seed(record, hostname, username, password_hash, *, interactive_network=False, network=None, with_hermes=False,
-         keep_awake_on_ac=False):
+         keep_awake_on_ac=False, ssh_public_key=None):
     if not isinstance(record, dict) or record.get("version") != 1:
         raise ValueError("Select a version 1 record from Install-Target.py")
     disk = record.get("disk")
@@ -175,6 +242,8 @@ def seed(record, hostname, username, password_hash, *, interactive_network=False
         document["autoinstall"]["late-commands"] = hermes_stage()
     if keep_awake_on_ac:
         document["autoinstall"].setdefault("late-commands", []).extend(ac_power_stage())
+    if ssh_public_key is not None:
+        document["autoinstall"].setdefault("late-commands", []).extend(ssh_stage(username, ssh_public_key))
     return document
 
 
@@ -207,6 +276,7 @@ def main():
     parser.add_argument("--wifi-hidden", action="store_true", help="Connect to a hidden Wi-Fi network")
     parser.add_argument("--with-hermes", action="store_true", help="Install Hermes automatically after Ubuntu boots")
     parser.add_argument("--keep-awake-on-ac", action="store_true", help="Keep Ubuntu awake and running on charger power")
+    parser.add_argument("--controller-public-key", type=Path, help="Authorize this Ed25519 public key on first boot")
     args = parser.parse_args()
     if (args.wifi_mac is None) != (args.wifi_ssid is None) or (args.wifi_hidden and args.wifi_mac is None):
         parser.error("Provide both --wifi-mac and --wifi-ssid to configure Wi-Fi.")
@@ -231,7 +301,8 @@ def main():
                                    hidden=args.wifi_hidden)
         document = seed(record, args.hostname, args.username, password_hash,
                         interactive_network=args.interactive_network, network=network, with_hermes=args.with_hermes,
-                        keep_awake_on_ac=args.keep_awake_on_ac)
+                        keep_awake_on_ac=args.keep_awake_on_ac,
+                        ssh_public_key=args.controller_public_key.read_text() if args.controller_public_key else None)
         write_seed(args.output, document, nocloud=args.nocloud)
     except (EOFError, OSError, subprocess.SubprocessError, ValueError) as error:
         parser.exit(1, f"Seed creation stopped: {error}\n")

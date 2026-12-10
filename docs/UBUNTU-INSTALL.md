@@ -25,6 +25,8 @@ Use that file as the disk record in step 4. Run the Linux capture in steps 1–3
    Add `--with-hermes` to start [Hermes setup](HERMES-ON-UBUNTU.md) automatically on the first boot.
    Add `--keep-awake-on-ac` for a laptop that should stay online while connected to a charger.
    This sets the GNOME defaults before and after login. Ubuntu keeps its battery sleep settings.
+   Add `--controller-public-key controller.pub` to set up key-only SSH for the Ubuntu account.
+   Use the public key from your exported Support USB folder.
 5. Verify an official Ubuntu Desktop 24.04 image. Put `autoinstall.yaml` next to the `casper` directory
    if the installer media is writable. For read-only media, generate a new directory using `--nocloud`.
    Copy its `user-data` and `meta-data` files to the root of a separate FAT volume labeled `CIDATA`.
@@ -37,6 +39,12 @@ Use that file as the disk record in step 4. Run the Linux capture in steps 1–3
 With `--with-hermes`, the first boot installs Hermes when the network is available. If setup fails,
 it retries after five minutes. Check progress with `sudo journalctl -u support-usb-hermes-bootstrap -f`.
 The gateway runs before login once setup completes. Connect your model account in Hermes when ready.
+
+If you selected SSH, Ubuntu installs OpenSSH after first boot when it can reach the package archive.
+Check progress with `sudo journalctl -u support-usb-ssh`. Once it is ready, run
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256` on Ubuntu.
+Compare that fingerprint in the owner console and pair using **Existing SSH server**, port **22**, and your Ubuntu username.
+Use a trusted LAN or private VPN for access. The controller's public key authorizes the Ubuntu account.
 
 If disk verification fails, read the early-command error in the installer logs. Check the original disk and its
 partition layout before creating a replacement record. Mounting a partition or activating a disk mapping makes

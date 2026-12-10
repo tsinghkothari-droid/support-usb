@@ -1,3 +1,4 @@
+import base64
 import json
 from pathlib import Path
 import runpy
@@ -124,3 +125,21 @@ class AutoinstallTests(unittest.TestCase):
             self.assertNotIn("battery", power)
             self.assertEqual((root / "etc/systemd/logind.conf.d/70-support-usb-ac.conf").read_text(),
                              "[Login]\nHandleLidSwitchExternalPower=ignore\n")
+
+    def test_ssh_seed_stages_key_only_access_before_package_install(self):
+        raw = b"\0\0\0\x0bssh-ed25519\0\0\0\x20" + b"t" * 32
+        key = "ssh-ed25519 " + base64.b64encode(raw).decode()
+        with self.assertRaises(ValueError):
+            recipe["ssh_stage"]("operator", "ssh-ed25519 AAAAA")
+        stage, enable = recipe["ssh_stage"]("operator", key + " optional comment")
+        self.assertEqual(enable, ["systemctl", "--root=/target", "enable", "support-usb-ssh.timer"])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            stage[3] = directory
+            subprocess.run(stage, check=True)
+            config = (root / "etc/ssh/sshd_config.d/00-support-usb.conf").read_text()
+            self.assertIn("AuthenticationMethods publickey\n", config)
+            self.assertIn("PasswordAuthentication no\n", config)
+            self.assertIn("AllowUsers operator\n", config)
+            self.assertEqual((root / "usr/local/lib/support-usb-ssh/controller.pub").read_text(), key + "\n")
+            subprocess.run(["sh", "-n", root / "usr/local/lib/support-usb-ssh/install.sh"], check=True)
