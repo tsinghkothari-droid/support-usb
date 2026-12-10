@@ -1,0 +1,235 @@
+import asyncio
+import base64
+import concurrent.futures
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from support_usb.api import create_app
+from support_usb.guard import resolve_command
+from support_usb.mcp_server import build_server
+from support_usb.process import run_bounded
+from support_usb.service import Service
+from support_usb.state import Store
+from support_usb import transport
+
+KEY = "ssh-ed25519 " + base64.b64encode(b"\0\0\0\x0bssh-ed25519\0\0\0\x20" + b"t" * 32).decode()
+
+
+def pair_data(**overrides):
+    data = dict(label="Test computer", host="127.0.0.1", port=22222, username="root",
+                platform="linux", transport="session", mode="assisted", minutes=30,
+                host_key=KEY, verified_fingerprint=transport.fingerprint(KEY))
+    return data | overrides
+
+
+def packet(**data):
+    return "support-usb:" + base64.b64encode(json.dumps(data).encode()).decode()
+
+
+class StoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store = Store(self.temp.name)
+        self.device = self.store.pair(pair_data())
+
+    def test_fingerprint_must_match(self):
+        with self.assertRaises(ValueError):
+            self.store.pair(pair_data(verified_fingerprint="SHA256:wrong"))
+
+    def test_address_and_username_cannot_inject_options(self):
+        for data in (pair_data(host="-oProxyCommand=bad"), pair_data(username="root;id"),
+                     pair_data(host="fe80::1%invalid\nzone")):
+            with self.assertRaises(ValueError):
+                self.store.pair(data)
+
+    def test_diagnostic_session_refuses_repair(self):
+        target = self.store.pair(pair_data(mode="diagnostics"))
+        with self.assertRaises(PermissionError):
+            self.store.propose(target["id"], "touch /tmp/not-allowed")
+
+    def test_expired_session_blocks_commands(self):
+        with patch("support_usb.state.time.time", return_value=time.time() + 1801):
+            with self.assertRaises(PermissionError):
+                self.store.propose(self.device["id"], "id")
+
+    def test_approval_exact_command_and_single_use(self):
+        job = self.store.propose(self.device["id"], "printf 'approved'")
+        with self.assertRaises(ValueError):
+            self.store.claim(job["id"], "wrong")
+        self.store.claim(job["id"], job["digest"])
+        with self.assertRaises(PermissionError):
+            self.store.claim(job["id"], job["digest"])
+
+    def test_concurrent_approval_claims_only_once(self):
+        job = self.store.propose(self.device["id"], "id")
+
+        def claim(_):
+            try:
+                self.store.claim(job["id"], job["digest"])
+                return True
+            except PermissionError:
+                return False
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertEqual(sum(pool.map(claim, range(4))), 1)
+
+    def test_revoke_blocks_pending_and_future_operations(self):
+        job = self.store.propose(self.device["id"], "id")
+        self.store.revoke(self.device["id"])
+        with self.assertRaises(PermissionError):
+            self.store.claim(job["id"], job["digest"])
+        self.assertEqual(self.store.job(job["id"])["status"], "revoked")
+
+    def test_expired_approval_does_not_run(self):
+        job = self.store.propose(self.device["id"], "id")
+        with patch("support_usb.state.time.time", return_value=time.time() + 601):
+            with self.assertRaises(PermissionError):
+                self.store.claim(job["id"], job["digest"])
+
+    def test_runner_failure_is_saved(self):
+        job = self.store.propose(self.device["id"], "id")
+
+        def failure(*args):
+            raise OSError("connection lost")
+
+        result = Service(self.store, runner=failure).approve(job["id"], job["digest"])
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("connection lost", result["result"]["stderr"])
+
+    def test_installation_plan_does_not_call_transport(self):
+        def forbidden(*args):
+            self.fail("Installation plans must not execute commands")
+
+        plan = Service(self.store, runner=forbidden).installation_plan(self.device["id"], "debian")
+        self.assertFalse(plan["writes_disk"])
+        self.assertEqual(plan["state"], "planning_only")
+
+    def test_ai_has_no_pair_or_approval_tool(self):
+        server = build_server(self.temp.name)
+        names = {tool.name for tool in asyncio.run(server.list_tools())}
+        self.assertEqual(names, {"list_devices", "diagnose", "propose_command", "command_status",
+                                 "list_distributions", "plan_installation"})
+
+
+class APITests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store = Store(self.temp.name)
+        self.calls = []
+
+        def runner(device, identity, request):
+            self.calls.append((device, request))
+            return dict(exit_code=0, stdout="test result", stderr="", timed_out=False, truncated=False)
+
+        self.client = TestClient(create_app(self.store, runner), base_url="http://127.0.0.1:8731")
+        self.addCleanup(self.client.close)
+        self.headers = {"Authorization": "Bearer " + self.store.token}
+
+    def test_auth_required_and_wrong_token_refused(self):
+        for headers in ({}, {"Authorization": "Bearer bad"}):
+            self.assertEqual(self.client.get("/api/overview", headers=headers).status_code, 403)
+
+    def test_cross_origin_and_rebinding_refused(self):
+        for headers in ({"Origin": "https://attacker.invalid"}, {"Host": "attacker.invalid"}):
+            self.assertEqual(self.client.get("/api/overview", headers=self.headers | headers).status_code, 403)
+
+    def test_ui_csp_and_api_do_not_leak_token(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("frame-ancestors 'none'", response.headers["content-security-policy"])
+        self.assertNotIn(self.store.token, response.text)
+        response = self.client.get("/api/overview", headers=self.headers)
+        self.assertNotIn(self.store.token, response.text)
+
+    def test_full_approval_flow_and_replay(self):
+        d = self.client.post("/api/devices", json=pair_data(), headers=self.headers).json()
+        job = self.client.post(f"/api/devices/{d['id']}/commands", json={"command": "printf test"}, headers=self.headers).json()
+        self.assertEqual(self.calls, [])
+        url = f"/api/jobs/{job['id']}/approve"
+        result = self.client.post(url, json={"digest": job["digest"]}, headers=self.headers)
+        self.assertEqual(result.json()["result"]["stdout"], "test result")
+        self.assertEqual(self.client.post(url, json={"digest": job["digest"]}, headers=self.headers).status_code, 403)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_unknown_diagnostic_does_not_execute(self):
+        d = self.store.pair(pair_data())
+        response = self.client.post(f"/api/devices/{d['id']}/diagnose/injected-command", json={}, headers=self.headers)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.calls, [])
+
+
+class GuardTests(unittest.TestCase):
+    def setUp(self):
+        self.policy = {"mode": "diagnostics", "expires": 1100}
+
+    def test_diagnostics_ignore_supplied_shell_command(self):
+        command, timeout = resolve_command(packet(operation="diagnostic", name="system", command="touch /bad"), self.policy, now=1000)
+        self.assertNotIn("touch", command)
+        self.assertIn("uname", command)
+        self.assertEqual(timeout, 45)
+
+    def test_shell_and_exec_refused_in_diagnostic_mode(self):
+        for value in ("id", packet(operation="exec", command="id"), packet(operation="diagnostic", name="id;touch /bad")):
+            with self.assertRaises((PermissionError, ValueError)):
+                resolve_command(value, self.policy, now=1000)
+
+    def test_expiry_and_maximum_duration(self):
+        with self.assertRaises(PermissionError):
+            resolve_command(packet(operation="diagnostic", name="system"), self.policy, now=1100)
+        command, timeout = resolve_command(packet(operation="exec", command="id", timeout=900), self.policy | {"mode": "assisted"}, now=1090)
+        self.assertEqual(timeout, 10)
+
+    def test_malformed_packets_refused(self):
+        for value in ("support-usb:!!!", "support-usb:" + "a" * 50001, packet(operation="exec", command="a\0b")):
+            with self.assertRaises((ValueError, PermissionError)):
+                resolve_command(value, self.policy | {"mode": "assisted"}, now=1000)
+
+
+class ProcessTests(unittest.TestCase):
+    def test_output_is_bounded_without_blocking_stderr(self):
+        result = run_bounded([sys.executable, "-c", "import sys;sys.stdout.write('x'*2000000);sys.stderr.write('y'*2000000)"], 10)
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(len(result["stdout"]), 65536)
+        self.assertEqual(len(result["stderr"]), 65536)
+        self.assertTrue(result["truncated"])
+
+    def test_timeout_returns_without_waiting_for_process(self):
+        start = time.monotonic()
+        result = run_bounded([sys.executable, "-c", "import time;time.sleep(10)"], .1)
+        self.assertTrue(result["timed_out"])
+        self.assertLess(time.monotonic() - start, 3)
+
+    def test_ssh_arguments_pin_identity_and_host(self):
+        with tempfile.TemporaryDirectory() as directory, patch("support_usb.transport.run_bounded") as execute:
+            transport.execute(pair_data(), Path(directory)/"key", {"operation": "diagnostic", "name": "system"})
+            args = execute.call_args.args[0]
+            for option in ("StrictHostKeyChecking=yes", "IdentityAgent=none", "ClearAllForwardings=yes"):
+                self.assertIn(option, args)
+            self.assertTrue(args[-1].startswith("support-usb:"))
+
+    def test_usb_export_contains_no_controller_secret(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)/"state"
+            destination = Path(directory)/"USB"
+            subprocess.run([sys.executable, "-m", "support_usb", "--state", str(state),
+                            "export-usb", str(destination)], check=True, capture_output=True)
+            self.assertTrue((destination/"controller.pub").exists())
+            secret = (state/"owner-token").read_bytes()
+            for file in destination.rglob("*"):
+                if file.is_file():
+                    self.assertNotIn(secret, file.read_bytes())
+                    self.assertNotIn(b"BEGIN OPENSSH PRIVATE KEY", file.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

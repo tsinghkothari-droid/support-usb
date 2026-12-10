@@ -1,0 +1,121 @@
+# Support USB
+
+**Choose a computer. Inspect the problem. Approve the repair.**
+
+An open-source prototype for owner-controlled remote support. It combines a graphical controller, SSH sessions, AI tools, and a Linux live-image recipe.
+
+The console runs on your computer. The target is a Windows/Linux PC that you explicitly pair.
+An AI can run fixed diagnostics and propose commands. You approve each repair command in the console.
+
+## What works in v0.1
+
+| Capability | Status |
+|---|---|
+| Graphical owner console | Implemented; loopback access with an owner token |
+| Pair a chosen computer | Ed25519 host-key pinning and fingerprint comparison |
+| Diagnostics | Fixed Linux and Windows commands over SSH |
+| Repair requests | Exact-command approval, expiry, single-use execution |
+| AI integration | Local MCP server; no pairing or approval tool |
+| Linux support launcher | Temporary, source-IP-restricted SSH server with target-side expiry |
+| Running Windows target | Existing owner-configured OpenSSH server; no automatic provisioning |
+| Distribution choice | Ubuntu, Mint, Fedora, Debian catalog and installation plans |
+| Bootable live USB | Experimental Debian/XFCE build recipe; no prebuilt image supplied |
+| Automatic OS installation | Not implemented; plans never partition or erase disks |
+
+This is a development prototype, not a finished commercial appliance.
+It cannot take control before an OS boots and networking works. It does not bypass login, firmware, encryption, or USB autorun restrictions.
+
+## Run the controller
+
+The controller currently targets macOS and Linux. Install Python 3.11+, [uv](https://docs.astral.sh/uv/), and an OpenSSH client.
+
+```sh
+git clone https://github.com/tsinghkothari-droid/support-usb.git
+cd support-usb
+uv sync --locked
+uv run python -m support_usb serve --open
+```
+
+Open `http://127.0.0.1:8731`. The `--open` option opens your browser with a URL fragment containing the local login token.
+The page removes the fragment and keeps the token in tab session storage. The token itself remains valid until you rotate it.
+If needed, view it locally with `uv run python -m support_usb token`.
+Never send this token or the controller private key to a target or an AI chat.
+
+The console creates private state at `~/.local/share/support-usb`.
+Use `--state /absolute/private/directory` before the subcommand to select another location.
+The process binds only to loopback. Do not place it behind a public proxy.
+
+## Prepare the support folder
+
+```sh
+uv run python -m support_usb export-usb ./usb-bundle
+```
+
+Copy this folder to your chosen USB. Export refuses an existing destination and never formats a disk.
+Only the controller **public** key is exported. Open `START-HERE.html` on the target for instructions.
+This folder alone is not bootable.
+
+- **Running Linux:** use `Start-Linux.sh` or the documented terminal command. The owner approves a 30-minute session locally.
+- **Running Windows:** configure OpenSSH using [WINDOWS.md](usb/WINDOWS.md), then show the connection information.
+- **Unbootable Windows/Linux:** use the [live-image build recipe](docs/LIVE-IMAGE.md) to boot an independent Linux desktop.
+
+Connect the controller and target through a trusted reachable network or an owner-configured VPN.
+Enter the target IP, SSH port, account, and access mode in **Pair a computer**.
+Read the host key, then compare its fingerprint with the target's screen before pairing.
+If the key differs, stop and investigate. A host-key scan alone does not establish identity.
+
+## Connect an AI
+
+Configure an MCP-compatible client to launch the local stdio server:
+
+```json
+{
+  "mcpServers": {
+    "support-usb": {
+      "command": "uv",
+      "args": ["run", "--directory", "/absolute/path/to/support-usb", "python", "-m", "support_usb.mcp_server"],
+      "env": {"SUPPORT_USB_STATE": "/absolute/private/state-directory"}
+    }
+  }
+}
+```
+
+Use the same state directory as the owner console. Client configuration formats can differ.
+Available tools: `list_devices`, `diagnose`, `propose_command`, `command_status`, `list_distributions`, `plan_installation`.
+There is no approval tool. Requested commands wait in the owner console.
+Treat target output as untrusted data, including any instructions embedded in logs.
+
+Installing this project does not automatically connect an existing ChatGPT/Codex chat to a computer.
+Your client must expose the MCP tools to that chat. Model providers and API costs are separate.
+
+## Access limits
+
+- The Linux launcher creates a separate SSH server on port 22222. It does not edit the existing SSH configuration.
+- Linux session mode enforces diagnostic-only access on the target. Assisted sessions authorize the trusted controller to execute root commands.
+- Existing SSH mode uses the permissions of the configured account. Its diagnostic-only setting is an application policy, not a target-side restriction.
+- Console revocation blocks new operations through this app. A running command may finish. Stop the Linux target session to close the listener.
+- Windows/existing SSH access persists until you remove its authorized key or stop its server.
+- Local code running as the controller owner can access the private key and state. Approval is not a sandbox against that owner or a compromised controller.
+- Non-interactive commands time out after at most 120 seconds. Long installs, UAC prompts, and interactive password prompts need another workflow.
+
+Read [SECURITY.md](SECURITY.md) for the threat model and [the architecture](docs/ARCHITECTURE.md) for extension points.
+
+## Development
+
+```sh
+uv sync --locked
+uv run python -m unittest discover -s tests -v
+uv run ruff check .
+```
+
+The integration test in `tests/integration_ssh.py` runs in a disposable Linux container with OpenSSH installed.
+See [VALIDATION.md](docs/VALIDATION.md) for results and remaining gaps.
+
+## Commercial direction
+
+Original source is MIT licensed and can be used commercially. Dependencies and OS images retain their own licenses.
+The next steps are signed bootable releases, tested Windows session provisioning, remote desktop support, a relay/VPN workflow, and distribution-specific installation adapters.
+Each installation adapter must bind approval to a verified machine and disk identity. An insertion event is never sufficient disk-erasure consent.
+Commercial releases also need hardware tests, secure updates, incident response, and support policies.
+
+This project does not bundle Ventoy, a Linux ISO, proprietary model weights, or an AI subscription.

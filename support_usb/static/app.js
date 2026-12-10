@@ -1,0 +1,79 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+let token = sessionStorage.getItem("support-usb-token") || "";
+let selected = null, snapshot = { devices: [], jobs: [], catalog: [], audit: [] }, scanned = null;
+const fragment = new URLSearchParams(location.hash.slice(1));
+if (fragment.has("token")) { token = fragment.get("token"); sessionStorage.setItem("support-usb-token", token); history.replaceState(null, "", location.pathname); }
+function element(tag, text, className) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (className) e.className = className; return e; }
+function message(text, error = false) { $("message").textContent = text; $("message").className = error ? "error" : ""; $("message").hidden = false; }
+async function api(path, body) {
+  const response = await fetch("/api/" + path, { method: body === undefined ? "GET" : "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check the entered values.");
+  return data;
+}
+const current = () => snapshot.devices.find(d => d.id === selected);
+function selectDevice(id) { selected = id; $("output-title").textContent = "Diagnostic output"; $("output").textContent = "Select a diagnostic. Results will appear here."; $("plan").hidden = true; $("command").value = ""; }
+function render() {
+  const device = current();
+  $("devices").replaceChildren();
+  if (!snapshot.devices.length) $("devices").append(element("p", "No computers paired. Start a support session on your target, then choose Pair a computer.", "empty"));
+  for (const d of snapshot.devices) {
+    const b = element("button", undefined, "device" + (d.id === selected ? " selected" : ""));
+    b.append(element("strong", d.label), element("span", d.host + " · " + d.platform), element("span", d.active ? "● Session active" : "Session ended", d.active ? "active" : ""));
+    b.onclick = () => { selectDevice(d.id); render(); }; $("devices").append(b);
+  }
+  $("target-name").textContent = device?.label || "Choose a computer";
+  $("target-status").textContent = device ? device.host + " · " + device.platform : "Pairing stays under your control";
+  $("connection-label").textContent = device?.active ? "Paired · key pinned" : "No active session";
+  $("work-title").textContent = device?.label || "Ready when you are";
+  $("session-detail").textContent = device ? (device.active ? (device.mode === "assisted" ? "Approved repairs enabled" : "Diagnostics only") + " · expires " + new Date(device.expires * 1000).toLocaleTimeString() : "This session has ended. Pair again to restore access.") : "Pair a computer to run diagnostics and request repairs.";
+  $("revoke").disabled = !device?.active;
+  $("command").disabled = $("propose").disabled = !device?.active || device.mode !== "assisted";
+  document.querySelectorAll("[data-diagnostic]").forEach(b => b.disabled = !device?.active || (b.dataset.diagnostic === "installer" && device.platform === "windows"));
+  $("jobs").replaceChildren();
+  for (const job of snapshot.jobs.filter(j => j.device_id === selected).slice(0, 8)) {
+    const box = element("div", undefined, "job"), top = element("header");
+    const pending = job.status === "pending" && job.expires * 1000 > Date.now() && device?.active;
+    top.append(element("strong", pending ? "Waiting for your approval" : job.status === "pending" ? "Request expired" : "Command " + job.status));
+    box.append(top, element("pre", job.command), element("small", "Target: " + device.label + " · " + device.host));
+    if (pending) {
+      const approve = element("button", "Approve and run", "primary");
+      approve.onclick = async () => { approve.disabled = true; approve.textContent = "Running…"; try { await api("jobs/" + job.id + "/approve", {digest: job.digest}); await refresh(); } catch (e) { message(e.message, true); await refresh(); } };
+      box.append(approve);
+    }
+    if (job.result) box.append(element("pre", formatResult(job.result)));
+    $("jobs").append(box);
+  }
+  $("catalog").replaceChildren();
+  for (const distro of snapshot.catalog) {
+    const card = element("article", undefined, "distro");
+    card.append(element("div", distro.name[0], "distro-icon"), element("h3", distro.name), element("span", distro.desktop, "muted"), element("p", distro.description));
+    for (const [text, url] of [["Download ↗", distro.url], ["Verify ↗", distro.verify]]) { const link = element("a", text); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; card.append(link); }
+    const plan = element("button", "Create a plan"); plan.disabled = !device?.active;
+    plan.onclick = async () => { try { const result = await api("devices/" + selected + "/plans/" + distro.id, {}); $("plan").textContent = result.distribution.name + " → " + result.device_label + "\n\n" + result.next_steps.map((s, i) => (i + 1) + ". " + s).join("\n") + "\n\n" + result.limitation; $("plan").hidden = false; $("plan").scrollIntoView({block: "nearest"}); } catch (e) { message(e.message, true); } };
+    card.append(plan); $("catalog").append(card);
+  }
+  $("audit").replaceChildren();
+  for (const event of snapshot.audit.slice(0, 12)) { const row = element("div", undefined, "audit-row"); row.append(element("time", new Date(event.at * 1000).toLocaleTimeString()), element("span", event.event.replaceAll("_", " ")), element("small", event.device_id?.slice(0, 8) || "controller")); $("audit").append(row); }
+  if (!snapshot.audit.length) $("audit").append(element("p", "Pairing, diagnostics, approvals, and revocations will appear here.", "muted"));
+}
+function formatResult(r) { return "Exit " + r.exit_code + (r.timed_out ? " · timed out" : "") + (r.truncated ? " · output limited to 64 KiB per stream" : "") + "\n\n" + (r.stdout || "") + (r.stderr ? "\nSTDERR\n" + r.stderr : ""); }
+async function refresh() { snapshot = await api("overview"); if (!selected && snapshot.devices.length) selected = snapshot.devices[0].id; render(); }
+async function unlock() { await refresh(); const key = await api("controller-key"); $("controller-key").textContent = key.public_key; if ($("login").open) $("login").close(); }
+$("login").addEventListener("cancel", e => e.preventDefault());
+$("login-form").onsubmit = async e => { e.preventDefault(); token = $("token").value.trim(); try { await unlock(); sessionStorage.setItem("support-usb-token", token); $("token").value = ""; } catch (e) { $("login-error").textContent = e.message; } };
+$("lock").onclick = () => { sessionStorage.removeItem("support-usb-token"); token = ""; location.reload(); };
+$("refresh").onclick = () => refresh().catch(e => message(e.message, true));
+$("pair-open").onclick = () => $("pair-dialog").showModal();
+$("pair-close").onclick = () => $("pair-dialog").close();
+$("pair-form").elements.platform.onchange = e => { if (e.target.value === "windows") { $("pair-form").elements.transport.value = "ssh"; $("pair-form").elements.port.value = 22; $("pair-form").elements.username.value = ""; } };
+$("scan").onclick = async () => { const f = $("pair-form").elements; $("scan").disabled = true; $("pair-error").textContent = ""; try { scanned = await api("scan", {host:f.host.value, port:Number(f.port.value)}); $("scan-result").textContent = scanned.fingerprint + "\nCompare with the target. A scan alone does not verify identity."; } catch (e) { $("pair-error").textContent = e.message; } finally { $("scan").disabled = false; } };
+$("pair-form").onsubmit = async e => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.target)); data.port = Number(data.port); data.minutes = Number(data.minutes); if (!scanned || scanned.host !== data.host || scanned.port !== data.port) { $("pair-error").textContent = "Read the host key for this address and port first."; return; } data.host_key = scanned.host_key; try { const d = await api("devices", data); selected = d.id; $("pair-dialog").close(); await refresh(); message("Paired " + d.label + ". Run a diagnostic to check the connection."); } catch (e) { $("pair-error").textContent = e.message; } };
+$("copy-key").onclick = async () => { try { await navigator.clipboard.writeText($("controller-key").textContent); message("Public key copied."); } catch { message("Select and copy the public key shown above."); } };
+$("revoke").onclick = async () => { try { await api("devices/" + selected + "/revoke", {}); await refresh(); message("Access revoked in this console. Running commands may finish. Stop the target session to close its SSH listener."); } catch (e) { message(e.message, true); } };
+document.querySelectorAll("[data-diagnostic]").forEach(button => button.onclick = async () => { const target = selected; button.disabled = true; $("output-title").textContent = button.textContent; $("output").textContent = "Connecting to the selected computer…"; try { const result = await api("devices/" + target + "/diagnose/" + button.dataset.diagnostic, {}); if (selected === target) $("output").textContent = formatResult(result); await refresh(); } catch (e) { $("output").textContent = e.message; message(e.message, true); } finally { render(); } });
+$("command-form").onsubmit = async e => { e.preventDefault(); try { await api("devices/" + selected + "/commands", {command:$("command").value}); $("command").value = ""; await refresh(); message("Request created. Review the target and exact command before approving."); } catch (e) { message(e.message, true); } };
+render();
+if (token) unlock().catch(() => $("login").showModal()); else $("login").showModal();
+setInterval(() => { if (token && !$("login").open && !$("pair-dialog").open) refresh().catch(() => {}); }, 10000);

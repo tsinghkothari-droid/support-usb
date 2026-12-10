@@ -1,0 +1,81 @@
+#!/bin/sh
+# Run on a disposable Debian 13 amd64 builder with at least 20 GiB free.
+set -eu
+if [ "$(id -u)" -ne 0 ]; then printf 'Run as root on the disposable builder.\n' >&2; exit 1; fi
+if [ "$(dpkg --print-architecture)" != amd64 ]; then printf 'An amd64 builder is required.\n' >&2; exit 1; fi
+if ! command -v lb >/dev/null 2>&1; then printf 'Install live-build first.\n' >&2; exit 1; fi
+source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+output=${1:?Pass a NEW build directory. Existing directories are refused.}
+if [ -e "$output" ]; then printf 'Build directory already exists. Nothing changed.\n' >&2; exit 1; fi
+mkdir -p -- "$output"
+cd -- "$output"
+areas=main
+if [ "${WITH_FIRMWARE:-1}" = 1 ]; then areas='main non-free-firmware'; fi
+lb config --mode debian --distribution trixie --architectures amd64 \
+    --binary-images iso-hybrid --archive-areas "$areas" \
+    --debian-installer none --bootappend-live 'boot=live components username=support hostname=support-usb locales=en_US.UTF-8'
+mkdir -p config/package-lists config/includes.chroot/opt/support-usb/support_usb \
+    config/includes.chroot/usr/share/applications config/includes.chroot/etc/skel/Desktop \
+    config/includes.chroot/etc/systemd/system
+cat >config/package-lists/support.list.chroot <<'PACKAGES'
+xfce4
+lightdm
+live-boot
+live-config
+live-config-systemd
+network-manager
+network-manager-applet
+nm-connection-editor
+network-manager-tui
+openssh-server
+python3
+zenity
+pkexec
+polkitd
+mate-polkit
+sudo
+firefox-esr
+xfce4-terminal
+iproute2
+util-linux
+ca-certificates
+PACKAGES
+if [ "${WITH_FIRMWARE:-1}" = 1 ]; then
+    cat >>config/package-lists/support.list.chroot <<'PACKAGES'
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+PACKAGES
+fi
+cp -R "$source_dir/usb/." config/includes.chroot/opt/support-usb/
+for file in __init__.py transport.py process.py diagnostics.py guard.py; do
+    cp "$source_dir/support_usb/$file" config/includes.chroot/opt/support-usb/support_usb/
+done
+chmod 755 config/includes.chroot/opt/support-usb/Start-Linux.sh config/includes.chroot/opt/support-usb/Stop-Linux.sh
+# The default SSH service stays disabled. The owner launcher creates an isolated instance.
+ln -s /dev/null config/includes.chroot/etc/systemd/system/ssh.service
+ln -s /dev/null config/includes.chroot/etc/systemd/system/ssh.socket
+cat >config/includes.chroot/usr/share/applications/support-usb.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Start support session
+Comment=Choose and authorize a temporary remote support session
+Exec=/opt/support-usb/Start-Linux.sh
+Icon=network-workgroup
+Terminal=false
+Categories=System;Network;
+DESKTOP
+cat >config/includes.chroot/usr/share/applications/support-usb-stop.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Stop support session
+Exec=/opt/support-usb/Stop-Linux.sh
+Icon=process-stop
+Terminal=false
+Categories=System;Network;
+DESKTOP
+cp config/includes.chroot/usr/share/applications/support-usb*.desktop config/includes.chroot/etc/skel/Desktop/
+chmod 755 config/includes.chroot/etc/skel/Desktop/*.desktop
+lb build
+sha256sum live-image-amd64.hybrid.iso >SHA256SUMS
+printf 'Image built. Boot-test it before release. See docs/LIVE-IMAGE.md.\n'

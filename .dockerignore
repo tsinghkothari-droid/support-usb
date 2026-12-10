@@ -1,0 +1,11 @@
+.git
+.venv
+**/__pycache__
+.state
+usb-bundle
+artifacts
+*.key
+*.pem
+*.iso
+*.img
+*.sqlite*

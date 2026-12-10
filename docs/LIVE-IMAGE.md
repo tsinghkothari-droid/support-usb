@@ -1,0 +1,50 @@
+# Bootable support environment
+
+`live/build.sh` defines a Debian 13 amd64 live image with an XFCE desktop, terminal, Wi-Fi controls, and the support launchers.
+The image recipe is experimental. No signed or hardware-certified image is included in this release.
+It does not include an OS installer, disk-erasure automation, controller private key, or unattended remote listener.
+
+## Build
+
+Use a disposable **Debian 13 amd64 VM** with at least 20 GiB free. Do not run the build on your daily workstation.
+
+```sh
+sudo apt-get update
+sudo apt-get install --yes live-build git
+git clone https://github.com/tsinghkothari-droid/support-usb.git
+cd support-usb
+sudo sh live/build.sh /var/tmp/support-usb-image
+```
+
+The destination must not exist. The build consumes package versions from the current Debian archives.
+It is not yet a bit-for-bit reproducible build.
+The default includes firmware packages for common Intel, Realtek, and Atheros hardware.
+Some firmware is not open source and has its own redistribution terms.
+For a main-only build, use `sudo WITH_FIRMWARE=0 sh live/build.sh /var/tmp/support-usb-main-only`.
+That choice can reduce Wi-Fi support. The product's original source remains MIT licensed.
+
+## Boot and pair
+
+1. Verify the generated SHA256SUMS against the image you transfer. A self-generated checksum detects copy damage, not publisher authenticity.
+2. Boot-test in a VM first. Check both UEFI and legacy boot where supported.
+3. Use a separate USB with enough space. Follow [Ventoy's official guide](https://www.ventoy.net/en/doc_start.html) to prepare it.
+   Installing Ventoy formats the selected drive. Confirm the correct drive in that tool.
+4. Copy `live-image-amd64.hybrid.iso` and the exported support folder to that USB.
+5. Use the target's firmware boot menu to boot the image. Connect Wi-Fi through the desktop network menu.
+6. Open **Start support session**. Select the exported `controller.pub` if prompted.
+7. Enter the controller's reachable IP. Choose the access mode. Compare the fingerprint in the owner console.
+8. Open **Stop support session** when finished. Powering off the live environment also ends access.
+
+The owner console runs on a separate computer. A trusted VPN can provide reachability across networks.
+Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall exception.
+
+## Release checks still required
+
+- Build and boot the complete image on an amd64 VM.
+- Test firmware boot and Wi-Fi on representative Windows/Linux laptops.
+- Verify the isolated session expires, stops, and leaves the normal SSH service untouched.
+- Test display scaling, keyboard layouts, accessibility, and sleep behavior.
+- Review each firmware license and ship the required notices.
+- Add signed artifacts, SBOMs, and an update/revocation process before a commercial release.
+
+The recipe follows the [Debian Live Manual](https://live-team.pages.debian.net/live-manual/html/live-manual.en.html).

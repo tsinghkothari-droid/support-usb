@@ -1,0 +1,55 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  Owner[Owner browser] -->|Local token| Console[Loopback console]
+  AI[AI client] -->|stdio tools| MCP[MCP server]
+  Console --> State[Private local state]
+  MCP --> State
+  Console --> Service[Shared service]
+  MCP --> Service
+  Service -->|Pinned SSH host key| Target[Chosen target]
+  Target --> Guard[Linux forced-command guard]
+```
+
+## Trust and state
+
+`Store` records paired targets, leases, requests, and a local audit trail in SQLite.
+Approval claims use a write transaction. Concurrent approval attempts cannot execute the same request twice.
+Each request digest binds the target ID and exact command. Approvals expire after ten minutes or when the lease ends.
+
+The HTTP server accepts loopback Host values and same-origin browser requests only.
+All API routes require the owner token. Static assets contain no token or keys.
+The GUI renders log text through `textContent`, not HTML. A restrictive content security policy blocks inline scripts.
+The local audit trail is useful for review; it is not tamper-proof against the owner.
+
+## Transport
+
+OpenSSH uses a dedicated identity, no agent forwarding, no inherited user SSH config, and strict host-key verification.
+Only literal IP addresses are accepted in v0.1. SSH commands are non-interactive.
+Output is bounded in memory to 64 KiB per stream while excess output is drained.
+Timeouts end the local SSH process. Existing SSH sessions may leave a remote process running; the isolated Linux guard additionally kills its command process group.
+
+The Linux launcher copies the endpoint into a root-owned directory under `/run`.
+A separate `sshd` accepts only the exported public key from the specified controller IP.
+It disables forwarding and PTYs. A forced-command parser accepts a small JSON protocol.
+Diagnostic names map to fixed commands on the target, regardless of packet-provided command text.
+Systemd terminates the session after its deadline. The command guard also checks expiry and bounds command duration.
+
+Assisted root commands can change system policy or start detached work. They are trusted administrative actions, not sandboxed tasks.
+The local console's approval controls are not enforced cryptographically on the target.
+Do not grant assisted access to an untrusted controller.
+
+## OS installation boundary
+
+`installation_plan` returns official distribution links and next steps. It never invokes a transport or disk utility.
+Future installation adapters need their own target/disk checks, backup handling, signed artifacts, dry runs, and explicit destructive consent.
+They must not reuse a consent record for another computer or another disk.
+
+## Future extension points
+
+- A separate unprivileged Windows service with target-side leases and a narrow privilege helper.
+- A user-approved remote desktop channel, separate from the command transport.
+- A mutually authenticated relay or VPN setup for networks without direct reachability.
+- Signed installation adapters, resumable jobs, hardware probes, and recovery state.
+- A client-specific MCP installer. No AI model API is embedded in this version.
