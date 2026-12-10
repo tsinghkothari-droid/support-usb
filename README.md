@@ -117,6 +117,9 @@ Read [SECURITY.md](SECURITY.md) for the threat model and [the architecture](docs
 
 ## Development
 
+For an existing Ubuntu 24.04 computer, try the [Hermes installation recipe](docs/HERMES-ON-UBUNTU.md).
+It provisions the browser and terminal interfaces and enables the gateway at boot.
+
 ```sh
 uv sync --locked
 uv run python -m unittest discover -s tests -v

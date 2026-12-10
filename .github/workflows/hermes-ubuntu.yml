@@ -1,0 +1,29 @@
+name: Test Hermes on Ubuntu
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Hermes and verify the gateway
+        run: |
+          sudo bash provision/hermes/install.sh
+          sudo systemctl is-enabled --quiet support-usb-hermes.service
+          test "$(sudo systemctl show support-usb-hermes.service -p User --value)" = support-usb-hermes
+          test "$(sudo systemctl show support-usb-hermes.service -p NoNewPrivileges --value)" = yes
+          test "$(ss -Hln 'sport = :9120' | awk '{print $5}')" = '127.0.0.1:9120'
+          sudo support-usb-hermes --help >/dev/null
+      - name: Verify repeated setup and a gateway restart
+        run: |
+          sudo bash provision/hermes/install.sh
+          sudo systemctl restart support-usb-hermes.service
+          curl --fail --silent --show-error --retry-connrefused --retry 8 --retry-max-time 45 --max-time 5 +            http://127.0.0.1:9120/api/status >/dev/null
+      - name: Read service logs on failure
+        if: failure()
+        run: sudo journalctl -u support-usb-hermes.service -n 80 --no-pager
