@@ -19,7 +19,10 @@ cp -R /usr/share/live/build/bootloaders/. config/bootloaders/
 # Syslinux counts tenths of seconds; GRUB counts seconds. Neither menu waits forever.
 find config/bootloaders -type f -name '*.cfg' -exec sed -i -E \
     's/^[[:space:]]*timeout[[:space:]]+[0-9]+/timeout 50/; s/^[[:space:]]*set timeout=.*/set timeout=5/' {} +
+# Debian's GRUB template omits timeout entirely, so replacement alone is insufficient.
+printf '\nset timeout_style=menu\nset timeout=5\n' >> config/bootloaders/grub-pc/config.cfg
 grep -Eq '^[[:space:]]*timeout[[:space:]]+50' config/bootloaders/isolinux/isolinux.cfg
+grep -Eq '^set timeout=5$' config/bootloaders/grub-pc/config.cfg
 mkdir -p config/package-lists config/includes.chroot/opt/support-usb/support_usb \
     config/includes.chroot/usr/share/applications config/includes.chroot/etc/skel/Desktop \
     config/includes.chroot/etc/systemd/system
@@ -83,6 +86,8 @@ DESKTOP
 cp config/includes.chroot/usr/share/applications/support-usb*.desktop config/includes.chroot/etc/skel/Desktop/
 chmod 755 config/includes.chroot/etc/skel/Desktop/*.desktop
 lb build
+# Fail packaging if live-build did not carry the custom timeout into the image tree.
+grep -Eq '^set timeout=5$' binary/boot/grub/config.cfg
 # dpkg-query, not the shell, expands these field names.
 # shellcheck disable=SC2016
 chroot chroot /usr/bin/dpkg-query --show --showformat='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > package-manifest.tsv
