@@ -77,7 +77,7 @@ class Store:
             raise ValueError("Unknown operating system or transport")
         if data["platform"] == "windows" and data["transport"] != "ssh":
             raise ValueError("Running Windows requires an existing owner-configured OpenSSH server")
-        if data["mode"] not in ("diagnostics", "assisted"):
+        if data["mode"] not in ("diagnostics", "assisted", "delegated"):
             raise ValueError("Unknown access mode")
         minutes = int(data["minutes"])
         if not 1 <= minutes <= 120 or not 1 <= int(data["port"]) <= 65535:
@@ -122,7 +122,7 @@ class Store:
 
     def propose(self, identifier, command):
         device = self.device(identifier, require_active=True)
-        if device["mode"] != "assisted":
+        if device["mode"] not in ("assisted", "delegated"):
             raise PermissionError("This session permits diagnostics only")
         if not isinstance(command, str) or not command.strip() or len(command) > 8192 or "\x00" in command:
             raise ValueError("Command must contain 1–8192 characters without NUL bytes")
@@ -149,7 +149,7 @@ class Store:
             ids = [row["id"] for row in db.execute("SELECT id FROM jobs ORDER BY created DESC LIMIT 50")]
         return [self.job(identifier) for identifier in ids]
 
-    def claim(self, identifier, digest):
+    def claim(self, identifier, digest, *, delegated=False):
         job = self.job(identifier)
         self.device(job["device_id"], require_active=True)
         if not secrets.compare_digest(digest, job["digest"]):
@@ -157,13 +157,16 @@ class Store:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT status,expires FROM jobs WHERE id=?", (identifier,)).fetchone()
-            device = db.execute("SELECT expires,revoked FROM devices WHERE id=?", (job["device_id"],)).fetchone()
+            device = db.execute("SELECT expires,revoked,document FROM devices WHERE id=?", (job["device_id"],)).fetchone()
             if device["revoked"] or device["expires"] <= time.time():
                 raise PermissionError("This support session has expired or was revoked")
+            if delegated and json.loads(device["document"])["mode"] != "delegated":
+                raise PermissionError("The owner has not enabled timed AI control for this computer")
             if row["status"] != "pending" or row["expires"] <= time.time():
                 raise PermissionError("This approval expired or was already used")
             db.execute("UPDATE jobs SET status='running' WHERE id=?", (identifier,))
-        self.record("command_approved", job["device_id"], {"job": identifier, "digest": digest})
+        self.record("command_delegated" if delegated else "command_approved", job["device_id"],
+                    {"job": identifier, "digest": digest})
         return job
 
     def finish(self, identifier, result):

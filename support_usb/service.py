@@ -17,8 +17,15 @@ class Service:
         self.store.record("diagnostic_finished", device_id, {"name": name, "exit_code": result["exit_code"]})
         return result
 
-    def approve(self, job_id, digest):
-        job = self.store.claim(job_id, digest)
+    def run_command(self, device_id, command):
+        device = self.store.device(device_id, require_active=True)
+        if device["mode"] != "delegated":
+            raise PermissionError("The owner has not enabled timed AI control for this computer")
+        job = self.store.propose(device_id, command)
+        return self.approve(job["id"], job["digest"], delegated=True)
+
+    def approve(self, job_id, digest, *, delegated=False):
+        job = self.store.claim(job_id, digest, delegated=delegated)
         try:
             device = self.store.device(job["device_id"], require_active=True)
             result = self.runner(device, self.store.identity,

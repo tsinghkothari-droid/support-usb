@@ -10,6 +10,7 @@ The local unit suite passed on macOS with Python 3.13. It covers:
 - Target-side diagnostic command selection, malformed packets, and execution-mode restrictions.
 - Bounded stdout/stderr, process timeout, pinned SSH options, and secret-free USB export.
 - MCP tool inventory without pairing or approval tools.
+- Delegated AI execution requires explicit owner-selected mode; revocation and mode mismatch block it.
 - Installation planning without transport calls or disk writes.
 
 CI repeats the unit suite on macOS/Linux and Python 3.11/3.13. A workflow definition is not proof of a passing remote run.

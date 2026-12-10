@@ -17,6 +17,8 @@ flowchart LR
 `Store` records paired targets, leases, requests, and a local audit trail in SQLite.
 Approval claims use a write transaction. Concurrent approval attempts cannot execute the same request twice.
 Each request digest binds the target ID and exact command. Approvals expire after ten minutes or when the lease ends.
+The optional delegated mode authorizes AI commands for that target's lease. Each execution rechecks the mode and expiry inside the claim transaction.
+Delegated executions receive a distinct audit event. They do not impersonate an owner clicking approval.
 
 The HTTP server accepts loopback Host values and same-origin browser requests only.
 All API routes require the owner token. Static assets contain no token or keys.

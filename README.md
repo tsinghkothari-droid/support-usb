@@ -5,7 +5,7 @@
 An open-source prototype for owner-controlled remote support. It combines a graphical controller, SSH sessions, AI tools, and a Linux live-image recipe.
 
 The console runs on your computer. The target is a Windows/Linux PC that you explicitly pair.
-An AI can run fixed diagnostics and propose commands. You approve each repair command in the console.
+An AI can run fixed diagnostics and propose commands. Choose per-command approval or explicitly grant timed AI control for automatic repairs.
 
 ## What works in v0.1
 
@@ -15,6 +15,7 @@ An AI can run fixed diagnostics and propose commands. You approve each repair co
 | Pair a chosen computer | Ed25519 host-key pinning and fingerprint comparison |
 | Diagnostics | Fixed Linux and Windows commands over SSH |
 | Repair requests | Exact-command approval, expiry, single-use execution |
+| Timed AI control | Owner-enabled automatic commands for one chosen target and duration |
 | AI integration | Local MCP server; no pairing or approval tool |
 | Linux support launcher | Temporary, source-IP-restricted SSH server with target-side expiry |
 | Running Windows target | Existing owner-configured OpenSSH server; no automatic provisioning |
@@ -81,8 +82,12 @@ Configure an MCP-compatible client to launch the local stdio server:
 ```
 
 Use the same state directory as the owner console. Client configuration formats can differ.
-Available tools: `list_devices`, `diagnose`, `propose_command`, `command_status`, `list_distributions`, `plan_installation`.
-There is no approval tool. Requested commands wait in the owner console.
+Available tools: `list_devices`, `diagnose`, `propose_command`, `run_command`, `command_status`, `list_distributions`, `plan_installation`.
+There is no pairing or approval tool. `propose_command` always waits for owner approval.
+`run_command` works only after you choose **Timed AI control** while pairing that computer. The default mode permits diagnostics only.
+Timed AI control grants the AI the configured SSH account's authority for up to two hours. It can change or erase data.
+For a temporary Linux target, start an assisted session locally and align its duration with the console lease.
+Revocation blocks new operations. It cannot undo completed commands or remove persistence that an authorized root command created.
 Treat target output as untrusted data, including any instructions embedded in logs.
 
 Installing this project does not automatically connect an existing ChatGPT/Codex chat to a computer.

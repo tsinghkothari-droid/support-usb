@@ -27,9 +27,9 @@ function render() {
   $("target-status").textContent = device ? device.host + " · " + device.platform : "Pairing stays under your control";
   $("connection-label").textContent = device?.active ? "Paired · key pinned" : "No active session";
   $("work-title").textContent = device?.label || "Ready when you are";
-  $("session-detail").textContent = device ? (device.active ? (device.mode === "assisted" ? "Approved repairs enabled" : "Diagnostics only") + " · expires " + new Date(device.expires * 1000).toLocaleTimeString() : "This session has ended. Pair again to restore access.") : "Pair a computer to run diagnostics and request repairs.";
+  $("session-detail").textContent = device ? (device.active ? (device.mode === "delegated" ? "Timed AI control enabled" : device.mode === "assisted" ? "Approved repairs enabled" : "Diagnostics only") + " · expires " + new Date(device.expires * 1000).toLocaleTimeString() : "This session has ended. Pair again to restore access.") : "Pair a computer to run diagnostics and request repairs.";
   $("revoke").disabled = !device?.active;
-  $("command").disabled = $("propose").disabled = !device?.active || device.mode !== "assisted";
+  $("command").disabled = $("propose").disabled = !device?.active || device.mode === "diagnostics";
   document.querySelectorAll("[data-diagnostic]").forEach(b => b.disabled = !device?.active || (b.dataset.diagnostic === "installer" && device.platform === "windows"));
   $("jobs").replaceChildren();
   for (const job of snapshot.jobs.filter(j => j.device_id === selected).slice(0, 8)) {

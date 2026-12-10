@@ -7,6 +7,7 @@ This is an early prototype. Do not use it as an unattended public administration
 - Explicit target pairing with a manually compared Ed25519 host fingerprint.
 - Loopback owner console, bearer token, origin checks, and no cross-origin API access.
 - Expiring application leases and single-use command approvals.
+- Optional owner-enabled timed AI control, checked again when each command is claimed.
 - Target-enforced fixed diagnostics in the temporary Linux session's diagnostics mode.
 - Key-only temporary Linux SSH listener restricted to the entered controller IP.
 - No copied private controller keys, passwords, or personal Wi-Fi configuration on the USB.
@@ -16,6 +17,7 @@ This is an early prototype. Do not use it as an unattended public administration
 
 The controller owner and all programs running as that owner are trusted. A local AI with unrestricted shell/filesystem access can bypass the UI workflow.
 Assisted Linux sessions run as root. A malicious controller can perform any root action, including changing access controls.
+Timed AI control is explicit delegated authority. Choose it only for an AI and controller you trust with that account's permissions.
 Existing SSH mode inherits the target server's policy. Application revocation does not remove its authorized key.
 The audit database is local and editable by its owner. It is not a compliance audit service.
 Local logs, command text, IP addresses, and output may contain private data. Review them before sharing.

@@ -117,7 +117,33 @@ class StoreTests(unittest.TestCase):
         server = build_server(self.temp.name)
         names = {tool.name for tool in asyncio.run(server.list_tools())}
         self.assertEqual(names, {"list_devices", "diagnose", "propose_command", "command_status",
-                                 "list_distributions", "plan_installation"})
+                                 "list_distributions", "plan_installation", "run_command"})
+
+    def test_ai_execution_requires_explicit_delegated_session(self):
+        def forbidden(*args):
+            self.fail("AI execution must not reach the transport without delegated access")
+        with self.assertRaises(PermissionError):
+            Service(self.store, forbidden).run_command(self.device["id"], "id")
+
+    def test_delegated_mode_executes_and_records_authorization(self):
+        target = self.store.pair(pair_data(mode="delegated"))
+        calls = []
+        def runner(device, identity, packet):
+            calls.append(packet)
+            return dict(exit_code=0, stdout="ok", stderr="", timed_out=False, truncated=False)
+        result = Service(self.store, runner).run_command(target["id"], "id")
+        self.assertEqual(result["status"], "finished")
+        self.assertEqual(len(calls), 1)
+        self.assertIn("command_delegated", [row["event"] for row in self.store.audit()])
+        self.store.revoke(target["id"])
+        with self.assertRaises(PermissionError):
+            Service(self.store, runner).run_command(target["id"], "id")
+        self.assertEqual(len(calls), 1)
+
+    def test_delegated_claim_cannot_upgrade_an_assisted_job(self):
+        job = self.store.propose(self.device["id"], "id")
+        with self.assertRaises(PermissionError):
+            self.store.claim(job["id"], job["digest"], delegated=True)
 
 
 class APITests(unittest.TestCase):
