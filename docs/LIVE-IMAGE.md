@@ -27,10 +27,11 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
 ## Boot and pair
 
 1. Verify the generated SHA256SUMS against the image you transfer. A self-generated checksum detects copy damage, not publisher authenticity.
-2. Published previews pass BIOS and UEFI VM checks. For a custom build, run both tests before use.
-3. Use a separate USB with enough space. Follow [Ventoy's official guide](https://www.ventoy.net/en/doc_start.html) to prepare it.
-   Installing Ventoy formats the selected drive. Confirm the correct drive in that tool.
-4. Copy the ISO and the exported support folder to that USB. Releases name the ISO `support-usb-amd64.iso`; local builds use `live-image-amd64.hybrid.iso`.
+2. Run the BIOS and UEFI tests with both CD and USB media for custom builds. Check the release notes for published images.
+3. Choose a USB with enough space. Write the hybrid ISO as a disk image using a USB image writer.
+   Confirm the USB by model and capacity before writing. Writing the image replaces the USB contents.
+4. Keep the exported support folder on a separate drive for a direct image write. Use `support-usb-amd64.iso` from releases or `live-image-amd64.hybrid.iso` from a local build.
+   For a multi-boot drive, follow the [Ventoy guide](https://www.ventoy.net/en/doc_start.html), then copy over the ISO and the support folder.
 5. Use the target's firmware boot menu to boot the image. Connect Wi-Fi through the desktop network menu.
    The image's default boot entry starts after five seconds.
 6. Open **Start support session**. Select the exported `controller.pub` if prompted.
@@ -39,6 +40,15 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
 
 The owner console runs on a separate computer. A trusted VPN can provide reachability across networks.
 Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall exception.
+
+## Recover from a boot or network failure
+
+- **USB missing from the boot menu.** Use a port on the computer itself. Try another port or another USB drive if the device disappears.
+- **Unable to find a medium containing a live file system.** The kernel started but could not find the live filesystem. Check the image checksum and try a direct image write if you used a multi-boot loader.
+- **Desktop does not load.** Try a text console with Ctrl+Alt+F2. Use the live account `support` and password `live`.
+- **Wi-Fi or SSH is unavailable.** Open **Check network** on the live desktop. From a text console, run `python3 /opt/support-usb/Network-Check.py`. Check for a blocked wireless radio, missing adapter, or missing address. Use wired Ethernet if the adapter needs firmware that the image lacks.
+
+The [Debian live-boot manual](https://manpages.debian.org/trixie/live-boot-doc/live-boot.7.en.html) describes live filesystem discovery and boot options.
 
 ## Validation and remaining release checks
 
@@ -55,8 +65,8 @@ The recipe follows the [Debian Live Manual](https://live-team.pages.debian.net/l
 
 ## Build workflow and retries
 
-The manual **Build and test live image** workflow retains the ISO before its BIOS and UEFI checks.
-It publishes a prerelease only after both checks succeed and the owner selected `publish`.
+The manual **Build and test live image** workflow retains the ISO before testing it as a CD and as USB storage under BIOS and UEFI.
+It publishes a prerelease only after all four checks succeed and the owner selected `publish`.
 For a test-only correction, `reuse_run_id` can retrieve a previous image from this workflow on `main`.
 The workflow verifies artifact checksums and rejects reuse when any live-image input file changed.
 `image-build.json` records the original image commit and input hashes. The source archive contains the release checkout.
