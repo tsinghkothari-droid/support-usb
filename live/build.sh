@@ -13,7 +13,7 @@ areas=main
 if [ "${WITH_FIRMWARE:-1}" = 1 ]; then areas='main non-free-firmware'; fi
 lb config --mode debian --distribution trixie --architectures amd64 \
     --binary-images iso-hybrid --archive-areas "$areas" \
-    --debian-installer none --bootappend-live 'boot=live components username=support hostname=support-usb locales=en_US.UTF-8'
+    --debian-installer none --bootappend-live 'boot=live components username=support hostname=support-usb locales=en_US.UTF-8 console=tty0 console=ttyS0,115200'
 mkdir -p config/package-lists config/includes.chroot/opt/support-usb/support_usb \
     config/includes.chroot/usr/share/applications config/includes.chroot/etc/skel/Desktop \
     config/includes.chroot/etc/systemd/system
@@ -28,6 +28,7 @@ network-manager-applet
 nm-connection-editor
 network-manager-tui
 openssh-server
+openssh-client
 python3
 zenity
 pkexec

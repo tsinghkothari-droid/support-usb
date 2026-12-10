@@ -1,0 +1,77 @@
+name: Build and test live image
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a prerelease after both boot tests pass
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build the Debian live image in a disposable container
+        run: |
+          mkdir -p artifacts
+          docker run --rm --privileged \
+            --mount type=bind,source="$PWD",target=/src,readonly \
+            --mount type=bind,source="$PWD/artifacts",target=/out \
+            debian:trixie sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq live-build ca-certificates && sh /src/live/build.sh /out/image'
+          sudo cp artifacts/image/live-image-amd64.hybrid.iso artifacts/support-usb-amd64.iso
+          sudo cp artifacts/image/binary.packages artifacts/packages.txt
+          sudo chown "$USER" artifacts/support-usb-amd64.iso artifacts/packages.txt
+          sha256sum artifacts/support-usb-amd64.iso > artifacts/SHA256SUMS
+      - name: Install the VM boot-test tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
+      - name: Test legacy BIOS live boot
+        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --log artifacts/boot-bios.log
+      - name: Test UEFI live boot
+        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --log artifacts/boot-uefi.log
+      - name: Package the source and checksums
+        run: |
+          git archive --format=zip --prefix=support-usb/ HEAD > artifacts/support-usb-source.zip
+          cd artifacts
+          sha256sum support-usb-amd64.iso support-usb-source.zip packages.txt > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: boot-logs
+          path: artifacts/boot-*.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: support-usb-image
+          path: |
+            artifacts/support-usb-amd64.iso
+            artifacts/support-usb-source.zip
+            artifacts/SHA256SUMS
+            artifacts/packages.txt
+          compression-level: 0
+          retention-days: 14
+  publish:
+    needs: image
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: support-usb-image
+          path: release-files
+      - name: Publish tested development image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v0.1.0-alpha.${{ github.run_number }}
+        run: |
+          gh release create "$RELEASE_TAG" release-files/* --prerelease --target "$GITHUB_SHA" --title "Support USB $RELEASE_TAG" --notes-file docs/RELEASE-NOTES.md
