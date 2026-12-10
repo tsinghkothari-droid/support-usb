@@ -77,5 +77,6 @@ DESKTOP
 cp config/includes.chroot/usr/share/applications/support-usb*.desktop config/includes.chroot/etc/skel/Desktop/
 chmod 755 config/includes.chroot/etc/skel/Desktop/*.desktop
 lb build
+chroot chroot /usr/bin/dpkg-query --show --showformat='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > package-manifest.tsv
 sha256sum live-image-amd64.hybrid.iso >SHA256SUMS
 printf 'Image built. Boot-test it before release. See docs/LIVE-IMAGE.md.\n'

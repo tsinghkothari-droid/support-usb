@@ -6,8 +6,13 @@ on:
         description: Publish a prerelease after both boot tests pass
         type: boolean
         default: false
+      reuse_run_id:
+        description: Optional prior workflow run with unchanged live-image inputs
+        type: string
+        default: ''
 permissions:
   contents: read
+  actions: read
 jobs:
   image:
     runs-on: ubuntu-latest
@@ -17,6 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the Debian live image in a disposable container
+        if: inputs.reuse_run_id == ''
         run: |
           mkdir -p artifacts
           docker run --rm --privileged \
@@ -24,27 +30,31 @@ jobs:
             --mount type=bind,source="$PWD/artifacts",target=/out \
             debian:trixie sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq live-build ca-certificates && sh /src/live/build.sh /out/image'
           sudo cp artifacts/image/live-image-amd64.hybrid.iso artifacts/support-usb-amd64.iso
-          sudo cp artifacts/image/binary.packages artifacts/packages.txt
+          sudo cp artifacts/image/package-manifest.tsv artifacts/packages.txt
           sudo chown "$USER" artifacts/support-usb-amd64.iso artifacts/packages.txt
-          sha256sum artifacts/support-usb-amd64.iso > artifacts/SHA256SUMS
-      - name: Install the VM boot-test tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
-      - name: Test legacy BIOS live boot
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --log artifacts/boot-bios.log
-      - name: Test UEFI live boot
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --log artifacts/boot-uefi.log
-      - name: Package the source and checksums
+          python3 live/image_inputs.py artifacts/image-build.json
+      - name: Download a previous image for a test-only retry
+        if: inputs.reuse_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: support-usb-image
+          path: artifacts
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify reused image provenance and inputs
+        if: inputs.reuse_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN_ID" --jq '.head_branch == "main" and .event == "workflow_dispatch" and .path == ".github/workflows/live-image.yml"')" = true
+          (cd artifacts && sha256sum --check SHA256SUMS)
+          python3 live/image_inputs.py artifacts/image-build.json --check
+      - name: Package source and retain the image before boot tests
         run: |
           git archive --format=zip --prefix=support-usb/ HEAD > artifacts/support-usb-source.zip
           cd artifacts
-          sha256sum support-usb-amd64.iso support-usb-source.zip packages.txt > SHA256SUMS
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: boot-logs
-          path: artifacts/boot-*.log
-          if-no-files-found: ignore
-          retention-days: 14
+          sha256sum support-usb-amd64.iso support-usb-source.zip packages.txt image-build.json > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: support-usb-image
@@ -53,7 +63,21 @@ jobs:
             artifacts/support-usb-source.zip
             artifacts/SHA256SUMS
             artifacts/packages.txt
+            artifacts/image-build.json
           compression-level: 0
+          retention-days: 14
+      - name: Install the VM boot-test tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
+      - name: Test legacy BIOS live boot
+        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --log artifacts/boot-bios.log
+      - name: Test UEFI live boot
+        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --log artifacts/boot-uefi.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: boot-logs
+          path: artifacts/boot-*.log
+          if-no-files-found: ignore
           retention-days: 14
   publish:
     needs: image
