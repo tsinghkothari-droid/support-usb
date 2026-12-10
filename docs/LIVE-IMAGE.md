@@ -50,6 +50,18 @@ Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall except
 
 The [Debian live-boot manual](https://manpages.debian.org/trixie/live-boot-doc/live-boot.7.en.html) describes live filesystem discovery and boot options.
 
+### Recover an older GRUB configuration
+
+The current Support USB image starts scanning for live media without a custom delay. Debian live-boot tries up to 60 times.
+A custom `live-media-timeout=120` postpones detection beyond that scan window.
+
+1. Highlight the normal live entry in GRUB and press **e**.
+2. Remove `live-media-timeout=120` from the line that starts with `linux`.
+3. Press **Ctrl+X** or **F10** to boot with the temporary edit.
+
+If scanning still fails, try another direct USB port or a verified image on another USB drive.
+[Debian live-boot discovery loop](https://sources.debian.org/src/live-boot/1%3A20250815~deb13u1/components/9990-main.sh) · [Delay handling](https://sources.debian.org/src/live-boot/1%3A20250815~deb13u1/components/9990-misc-helpers.sh)
+
 ## Validation and remaining release checks
 
 The complete image passed BIOS and UEFI VM boot tests. Real SSH and systemd lifecycle tests also passed.
