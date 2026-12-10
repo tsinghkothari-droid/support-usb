@@ -26,8 +26,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --action=change --sysname-match=kvm --settle
           stat -c '%A %U:%G %n' /dev/kvm
-          sudo -u "$USER" -g kvm -- test -r /dev/kvm
-          sudo -u "$USER" -g kvm -- test -w /dev/kvm
+          sudo usermod --append --groups kvm "$USER"
+          sg kvm -c 'test -r /dev/kvm && test -w /dev/kvm'
       - name: Fetch and verify the Ubuntu Desktop ISO
         run: |
           curl --fail --location --retry 3 --connect-timeout 20 --max-time 720 \
@@ -36,8 +36,9 @@ jobs:
             "$RUNNER_TEMP/desktop.iso" | sha256sum --check
       - name: Install Ubuntu and verify the installed desktop
         run: |
-          sudo -u "$USER" -g kvm -- python3 tests/install_ubuntu_vm.py \
-            "$RUNNER_TEMP/desktop.iso" --logs artifacts/ubuntu-test
+          # The shell started by sg expands RUNNER_TEMP.
+          # shellcheck disable=SC2016
+          sg kvm -c 'exec python3 tests/install_ubuntu_vm.py "$RUNNER_TEMP/desktop.iso" --logs artifacts/ubuntu-test'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
