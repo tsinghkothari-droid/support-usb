@@ -54,6 +54,10 @@ In a separate local QEMU test, the `v0.1.0-alpha.8` kernel and initramfs started
 After 30 seconds, QEMU attached the release ISO as a read-only USB drive.
 Debian found the drive and reached the login prompt. This test covered delayed live-media discovery after the kernel started.
 
+The `v0.1.0-alpha.8` ISO embeds signed EFI copies of shim and GRUB.
+The shim certificate names Microsoft Corporation UEFI CA 2011, and the GRUB certificate names the Debian Secure Boot CA.
+Inspection of these certificates confirms their presence in the image. The Secure Boot VM test checks whether firmware accepts the image and starts Debian.
+
 ## Ubuntu installation and Hermes
 
 The [Hermes test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48671603330) passed at commit `eb5b3b6`.
