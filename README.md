@@ -20,7 +20,7 @@ An AI can run fixed diagnostics and propose commands. Choose per-command approva
 | Linux support launcher | Temporary, source-IP-restricted SSH server with target-side expiry |
 | Running Windows target | Existing owner-configured OpenSSH server; no automatic provisioning |
 | Distribution choice | Ubuntu, Mint, Fedora, Debian catalog and installation plans |
-| Bootable live USB | Experimental Debian/XFCE build recipe; no prebuilt image supplied |
+| Bootable live USB | Debian/XFCE build recipe; development downloads publish only after BIOS and UEFI boot checks |
 | Automatic OS installation | Not implemented; plans never partition or erase disks |
 
 This is a development prototype, not a finished commercial appliance.
@@ -29,6 +29,7 @@ It cannot take control before an OS boots and networking works. It does not bypa
 ## Run the controller
 
 The controller currently targets macOS and Linux. Install Python 3.11+, [uv](https://docs.astral.sh/uv/), and an OpenSSH client.
+On macOS, you can open **Start Controller.command** after downloading and extracting the source.
 
 ```sh
 git clone https://github.com/tsinghkothari-droid/support-usb.git
@@ -55,6 +56,8 @@ uv run python -m support_usb export-usb ./usb-bundle
 Copy this folder to your chosen USB. Export refuses an existing destination and never formats a disk.
 Only the controller **public** key is exported. Open `START-HERE.html` on the target for instructions.
 This folder alone is not bootable.
+Check [Releases](https://github.com/tsinghkothari-droid/support-usb/releases) for boot-tested development images.
+Not every source commit has a published image. Release notes state exactly which checks passed.
 
 - **Running Linux:** use `Start-Linux.sh` or the documented terminal command. The owner approves a 30-minute session locally.
 - **Running Windows:** configure OpenSSH using [WINDOWS.md](usb/WINDOWS.md), then show the connection information.

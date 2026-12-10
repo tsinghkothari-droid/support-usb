@@ -1,7 +1,8 @@
 # Bootable support environment
 
 `live/build.sh` defines a Debian 13 amd64 live image with an XFCE desktop, terminal, Wi-Fi controls, and the support launchers.
-The image recipe is experimental. No signed or hardware-certified image is included in this release.
+The image recipe is experimental. GitHub can build and publish development images after automated boot tests.
+Published images are not signed or hardware-certified. Read the release notes for the exact validation results.
 It does not include an OS installer, disk-erasure automation, controller private key, or unattended remote listener.
 
 ## Build
@@ -48,3 +49,11 @@ Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall except
 - Add signed artifacts, SBOMs, and an update/revocation process before a commercial release.
 
 The recipe follows the [Debian Live Manual](https://live-team.pages.debian.net/live-manual/html/live-manual.en.html).
+
+## Build workflow and retries
+
+The manual **Build and test live image** workflow retains the ISO before its BIOS and UEFI checks.
+It publishes a prerelease only after both checks succeed and the owner selected `publish`.
+For a test-only correction, `reuse_run_id` can retrieve a previous image from this workflow on `main`.
+The workflow verifies artifact checksums and rejects reuse when any live-image input file changed.
+`image-build.json` records the original image commit and input hashes. The source archive contains the release checkout.
