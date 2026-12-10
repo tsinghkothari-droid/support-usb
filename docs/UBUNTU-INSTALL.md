@@ -15,7 +15,7 @@ Use that file as the disk record in step 4. Run the Linux capture in steps 1–3
 4. Generate a seed from the Support USB folder. Enter the replacement confirmation and new Ubuntu password.
 
    ```sh
-   python3 usb/Ubuntu-Autoinstall.py disk.json autoinstall.yaml --hostname ubuntu-desktop --username operator
+   python3 usb/Ubuntu-Autoinstall.py disk.json autoinstall.yaml --hostname ubuntu-desktop --username supportowner
    ```
 
    Add `--wifi-mac MAC --wifi-ssid "Network Name"` to save a WPA personal connection. Enter the password at the prompt.
@@ -33,6 +33,7 @@ Use that file as the disk record in step 4. Run the Linux capture in steps 1–3
    Connect the `CIDATA` volume before booting the Ubuntu installer. [Ubuntu configuration delivery guide](https://canonical-subiquity.readthedocs-hosted.com/en/latest/tutorial/providing-autoinstall.html)
 6. Boot the chosen computer from the Ubuntu installer and review its erase confirmation.
    The installer checks the recorded machine and disk before using the storage layout.
+   It stops before partitioning if the Ubuntu account name conflicts with a system user or group.
 7. When the installation powers off, remove the installer media. Start the computer from its internal drive.
    Connect Wi-Fi if needed. Remove the seed from the media before sharing it.
 

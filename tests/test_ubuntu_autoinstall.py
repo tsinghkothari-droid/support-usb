@@ -16,14 +16,14 @@ recipe = runpy.run_path(Path(__file__).resolve().parents[1] / "usb" / "Ubuntu-Au
 
 
 class AutoinstallTests(unittest.TestCase):
-    def run_guard(self, *, same_machine):
+    def run_guard(self, *, same_machine, name_taken=False):
         target = test_install_target.InstallTargetTests()
         target.setUp()
         with TemporaryDirectory() as directory:
             root = Path(directory)
             machine = root / "product_uuid"
             machine.write_text(test_install_target.MACHINE if same_machine else "12345678-1234-1234-1234-123456789abd")
-            document = recipe["seed"](target.record, "test-pc", "operator", "$6$fake")
+            document = recipe["seed"](target.record, "test-pc", "supportowner", "$6$fake")
             config = root / "autoinstall.yaml"
             original = json.dumps(document)
             config.write_text(original)
@@ -36,22 +36,33 @@ class AutoinstallTests(unittest.TestCase):
                 return replacements[path] if path in replacements else type(root)(path)
 
             moved_disk = target.disk | {"path": "/dev/sdb"}
+
+            def run_check(command, **kwargs):
+                status = 0
+                if command[0] == "getent":
+                    status = 0 if name_taken and command[1] == "group" else 2
+                return subprocess.CompletedProcess(command, status)
+
             with (
                 patch("pathlib.Path", side_effect=path_at_fixture),
                 patch.dict(sys.modules, {"yaml": SimpleNamespace(safe_load=json.loads)}),
                 patch.object(sys, "argv", ["-c", source, record]),
-                patch.object(subprocess, "run"),
+                patch.object(subprocess, "run", side_effect=run_check),
                 patch.object(subprocess, "check_output", side_effect=[
                     json.dumps({"blockdevices": [moved_disk]}), "ID_SERIAL=Example_[123]\n",
                 ]) as commands,
             ):
-                if same_machine:
+                if name_taken:
+                    with self.assertRaisesRegex(SystemExit, "already uses the account or group name"):
+                        exec(compile(command, "autoinstall guard", "exec"), {})
+                    commands.assert_not_called()
+                elif same_machine:
                     exec(compile(command, "autoinstall guard", "exec"), {})
                 else:
                     with self.assertRaisesRegex(SystemExit, "different computer"):
                         exec(compile(command, "autoinstall guard", "exec"), {})
                     self.assertEqual(commands.call_count, 1)
-            if same_machine:
+            if same_machine and not name_taken:
                 settings = json.loads(config.read_text())["autoinstall"]
                 self.assertEqual(settings["storage"]["layout"]["match"],
                                  {"path": "/dev/sdb", "serial": "Example_[[]123]"})
@@ -64,12 +75,15 @@ class AutoinstallTests(unittest.TestCase):
     def test_guard_aborts_before_storage_on_different_machine(self):
         self.run_guard(same_machine=False)
 
+    def test_guard_rejects_conflicting_account_name_before_reading_disks(self):
+        self.run_guard(same_machine=True, name_taken=True)
+
     def test_seed_preserves_exact_wifi_name_and_uses_networkmanager(self):
         target = test_install_target.InstallTargetTests()
         target.setUp()
         name = 'Office "Guest" #5'
         network = recipe["wifi_network"]("02:00:00:AA:BB:CC", name, "fake passphrase", hidden=True)
-        document = recipe["seed"](target.record, "test-pc", "operator", "$6$fake", network=network)
+        document = recipe["seed"](target.record, "test-pc", "supportowner", "$6$fake", network=network)
         rendered = json.loads(json.dumps(document))["autoinstall"]["network"]
         wifi = rendered["wifis"]["support-wifi"]
         self.assertEqual(rendered["renderer"], "NetworkManager")
@@ -80,7 +94,7 @@ class AutoinstallTests(unittest.TestCase):
     def test_optional_hermes_seed_stages_bundled_installer_and_retry_timer(self):
         target = test_install_target.InstallTargetTests()
         target.setUp()
-        config = recipe["seed"](target.record, "test-pc", "operator", "$6$fake", with_hermes=True)
+        config = recipe["seed"](target.record, "test-pc", "supportowner", "$6$fake", with_hermes=True)
         stage, enable = config["autoinstall"]["late-commands"]
         self.assertEqual(enable, ["systemctl", "--root=/target", "enable", "support-usb-hermes-bootstrap.timer"])
         with TemporaryDirectory() as directory:

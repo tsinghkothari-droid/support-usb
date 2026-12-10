@@ -17,6 +17,7 @@ GUARD = r"""
 import glob
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,19 @@ import yaml
 target_guard = {"__name__": "target_guard"}
 exec(compile(sys.argv[1], "Install-Target.py", "exec"), target_guard)
 try:
+    path = Path("/autoinstall.yaml")
+    document = yaml.safe_load(path.read_text())
+    settings = document.get("autoinstall", document)
+    username = settings["identity"]["username"]
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", username):
+        raise ValueError("Choose a valid Ubuntu account name")
+    for registry in ("passwd", "group"):
+        check = subprocess.run(["getent", registry, username], timeout=10, stdout=subprocess.DEVNULL)
+        if check.returncode == 0:
+            raise ValueError(f"Ubuntu already uses the account or group name {username!r}")
+        if check.returncode != 2:
+            raise ValueError("Could not check the Ubuntu account name")
+
     subprocess.run(["udevadm", "settle", "--timeout=20"], check=True, timeout=25)
     machine = Path("/sys/class/dmi/id/product_uuid").read_text().strip()
     disk = target_guard["verify"](target_guard["inventory"](), json.loads(sys.argv[2]), machine)
@@ -35,9 +49,6 @@ try:
     if len(serials) != 1 or not serials[0].strip():
         raise ValueError("The verified disk has no installer-visible serial number")
 
-    path = Path("/autoinstall.yaml")
-    document = yaml.safe_load(path.read_text())
-    settings = document.get("autoinstall", document)
     settings["storage"] = {
         "layout": {"name": "direct", "match": {"path": glob.escape(disk), "serial": glob.escape(serials[0])}}
     }
@@ -219,8 +230,10 @@ def seed(record, hostname, username, password_hash, *, interactive_network=False
     disk = record.get("disk")
     if not record.get("machine") or not isinstance(disk, dict) or not (disk.get("serial") or disk.get("wwn")):
         raise ValueError("The record must contain the machine and disk identities")
-    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", username) or username == "root":
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", username):
         raise ValueError("Choose a lowercase Ubuntu username that begins with a letter")
+    if username in {"root", "operator", "admin", "sudo", "users", "nobody", "ubuntu"}:
+        raise ValueError("Choose a username that Ubuntu does not reserve in the installer")
     if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", hostname):
         raise ValueError("Choose a lowercase hostname of up to 63 characters")
     if not password_hash.startswith("$6$"):

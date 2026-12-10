@@ -27,7 +27,7 @@ test -f /etc/os-release
 test "$ID" = ubuntu
 test "$VERSION_ID" = 24.04
 test "$(hostname)" = support-vm
-getent passwd operator >/dev/null
+getent passwd supportowner >/dev/null
 test "$(findmnt -n -o FSTYPE /)" = ext4
 root_device=$(findmnt -n -o SOURCE /)
 disk=$(lsblk -n -o PKNAME "$root_device")
@@ -139,7 +139,7 @@ def build_seed(work):
     ).strip()
     key_path = work / "test-controller"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)], check=True)
-    document = recipe["seed"](record, "support-vm", "operator", password, with_hermes=True, keep_awake_on_ac=True,
+    document = recipe["seed"](record, "support-vm", "supportowner", password, with_hermes=True, keep_awake_on_ac=True,
                               ssh_public_key=key_path.with_suffix(".pub").read_text())
     document["bootcmd"] = [["sh", "-c", "echo SUPPORT_USB_SEED_LOADED >/dev/ttyS0"]]
     document["autoinstall"]["early-commands"].insert(
@@ -148,6 +148,7 @@ def build_seed(work):
         ["sh", "-c", "echo SUPPORT_USB_DISK_CHECK_PASSED >/dev/ttyS0"])
     document["autoinstall"]["error-commands"] = [
         ["sh", "-c", "tail -n 35 /var/log/installer/subiquity-server-debug.log >/dev/ttyS0 2>&1"],
+        ["sh", "-c", "tail -n 20 /var/log/installer/curtin-install.log >/dev/ttyS0 2>&1"],
         ["sh", "-c", "echo SUPPORT_USB_INSTALL_ERROR >/dev/ttyS0"],
     ]
     document["autoinstall"]["late-commands"] += [
