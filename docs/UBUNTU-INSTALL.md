@@ -23,6 +23,8 @@ Use that file as the disk record in step 4. Run the Linux capture in steps 1–3
    Add `--wifi-hidden` for a hidden network. Add `--interactive-network` to choose or change Wi-Fi in the installer.
    Leave the network options out for offline installation.
    Add `--with-hermes` to start [Hermes setup](HERMES-ON-UBUNTU.md) automatically on the first boot.
+   Add `--keep-awake-on-ac` for a laptop that should stay online while connected to a charger.
+   This sets the GNOME defaults before and after login. Ubuntu keeps its battery sleep settings.
 5. Verify an official Ubuntu Desktop 24.04 image. Put `autoinstall.yaml` next to the `casper` directory
    if the installer media is writable. For read-only media, generate a new directory using `--nocloud`.
    Copy its `user-data` and `meta-data` files to the root of a separate FAT volume labeled `CIDATA`.

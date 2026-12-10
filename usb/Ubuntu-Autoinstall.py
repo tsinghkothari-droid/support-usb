@@ -48,7 +48,7 @@ print("Verified the selected installation disk.")
 """
 
 
-HERMES_STAGE = """
+STAGE_FILES = """
 import json
 from pathlib import Path
 import sys
@@ -62,6 +62,46 @@ for relative, content in json.loads(sys.argv[2]).items():
 """
 
 
+AC_POWER_STAGE = """
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+profiles = root / "etc/dconf/profile"
+profiles.mkdir(parents=True, exist_ok=True)
+defaults = {
+    "user": ["user-db:user"],
+    "gdm": ["user-db:user", "system-db:gdm", "file-db:/usr/share/gdm/greeter-dconf-defaults"],
+}
+for name, fallback in defaults.items():
+    path = profiles / name
+    lines = path.read_text().splitlines() if path.exists() else fallback
+    if "system-db:supportusb" in lines:
+        continue
+    # Place the shared defaults after the user's database and before later system defaults.
+    index = next((i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), None)
+    if index is None or not lines[index].startswith(("user-db:", "service-db:")):
+        raise SystemExit("Could not identify the user database in the Ubuntu dconf profile")
+    lines.insert(index + 1, "system-db:supportusb")
+    path.write_text("\\n".join(lines) + "\\n")
+"""
+
+
+def ac_power_stage():
+    files = {
+        "etc/systemd/logind.conf.d/70-support-usb-ac.conf":
+            "[Login]\nHandleLidSwitchExternalPower=ignore\n",
+        "etc/dconf/db/supportusb.d/00-power":
+            "[org/gnome/settings-daemon/plugins/power]\n"
+            "sleep-inactive-ac-type='nothing'\nsleep-inactive-ac-timeout=0\nlid-close-ac-action='nothing'\n",
+    }
+    return [
+        ["python3", "-c", STAGE_FILES, "/target", json.dumps(files)],
+        ["python3", "-c", AC_POWER_STAGE, "/target"],
+        ["curtin", "in-target", "--target=/target", "--", "dconf", "update"],
+    ]
+
+
 def hermes_stage():
     source = Path(__file__).with_name("hermes")
     if not source.is_dir():
@@ -71,7 +111,7 @@ def hermes_stage():
     files = {f"usr/local/lib/support-usb-hermes/{name}": (source / name).read_text() for name in checkout}
     files.update({f"etc/systemd/system/{name}": (source / name).read_text() for name in units})
     return [
-        ["python3", "-c", HERMES_STAGE, "/target", json.dumps(files)],
+        ["python3", "-c", STAGE_FILES, "/target", json.dumps(files)],
         ["systemctl", "--root=/target", "enable", "support-usb-hermes-bootstrap.timer"],
     ]
 
@@ -102,7 +142,8 @@ def wifi_network(mac, ssid, password, *, hidden=False):
     }
 
 
-def seed(record, hostname, username, password_hash, *, interactive_network=False, network=None, with_hermes=False):
+def seed(record, hostname, username, password_hash, *, interactive_network=False, network=None, with_hermes=False,
+         keep_awake_on_ac=False):
     if not isinstance(record, dict) or record.get("version") != 1:
         raise ValueError("Select a version 1 record from Install-Target.py")
     disk = record.get("disk")
@@ -132,6 +173,8 @@ def seed(record, hostname, username, password_hash, *, interactive_network=False
         document["autoinstall"]["network"] = network
     if with_hermes:
         document["autoinstall"]["late-commands"] = hermes_stage()
+    if keep_awake_on_ac:
+        document["autoinstall"].setdefault("late-commands", []).extend(ac_power_stage())
     return document
 
 
@@ -163,6 +206,7 @@ def main():
     parser.add_argument("--wifi-ssid", help="Exact Wi-Fi network name")
     parser.add_argument("--wifi-hidden", action="store_true", help="Connect to a hidden Wi-Fi network")
     parser.add_argument("--with-hermes", action="store_true", help="Install Hermes automatically after Ubuntu boots")
+    parser.add_argument("--keep-awake-on-ac", action="store_true", help="Keep Ubuntu awake and running on charger power")
     args = parser.parse_args()
     if (args.wifi_mac is None) != (args.wifi_ssid is None) or (args.wifi_hidden and args.wifi_mac is None):
         parser.error("Provide both --wifi-mac and --wifi-ssid to configure Wi-Fi.")
@@ -186,7 +230,8 @@ def main():
             network = wifi_network(args.wifi_mac, args.wifi_ssid, getpass("Wi-Fi password: "),
                                    hidden=args.wifi_hidden)
         document = seed(record, args.hostname, args.username, password_hash,
-                        interactive_network=args.interactive_network, network=network, with_hermes=args.with_hermes)
+                        interactive_network=args.interactive_network, network=network, with_hermes=args.with_hermes,
+                        keep_awake_on_ac=args.keep_awake_on_ac)
         write_seed(args.output, document, nocloud=args.nocloud)
     except (EOFError, OSError, subprocess.SubprocessError, ValueError) as error:
         parser.exit(1, f"Seed creation stopped: {error}\n")

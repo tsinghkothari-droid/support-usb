@@ -105,3 +105,22 @@ class AutoinstallTests(unittest.TestCase):
             self.assertEqual(user.stat().st_mode & 0o077, 0)
             with self.assertRaises(FileExistsError):
                 recipe["write_seed"](root, document, nocloud=True)
+
+    def test_ac_power_defaults_preserve_existing_profiles_and_battery_settings(self):
+        stage_files, update_profiles, _ = recipe["ac_power_stage"]()
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            profiles = root / "etc/dconf/profile"
+            profiles.mkdir(parents=True)
+            (profiles / "user").write_text("user-db:user\nsystem-db:existing\n")
+            for command in (stage_files, update_profiles, update_profiles):
+                command[3] = directory
+                subprocess.run(command, check=True)
+            self.assertEqual((profiles / "user").read_text(),
+                             "user-db:user\nsystem-db:supportusb\nsystem-db:existing\n")
+            self.assertIn("system-db:supportusb\nsystem-db:gdm\n", (profiles / "gdm").read_text())
+            power = (root / "etc/dconf/db/supportusb.d/00-power").read_text()
+            self.assertIn("sleep-inactive-ac-type='nothing'", power)
+            self.assertNotIn("battery", power)
+            self.assertEqual((root / "etc/systemd/logind.conf.d/70-support-usb-ac.conf").read_text(),
+                             "[Login]\nHandleLidSwitchExternalPower=ignore\n")
