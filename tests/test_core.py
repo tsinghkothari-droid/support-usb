@@ -4,6 +4,7 @@ import concurrent.futures
 import json
 from pathlib import Path
 import subprocess
+import socket
 import sys
 import tempfile
 import time
@@ -19,6 +20,7 @@ from support_usb.process import run_bounded
 from support_usb.service import Service
 from support_usb.state import Store
 from support_usb import transport
+from support_usb.__main__ import main
 
 KEY = "ssh-ed25519 " + base64.b64encode(b"\0\0\0\x0bssh-ed25519\0\0\0\x20" + b"t" * 32).decode()
 
@@ -222,6 +224,17 @@ class GuardTests(unittest.TestCase):
 
 
 class ProcessTests(unittest.TestCase):
+    def test_occupied_port_never_opens_browser_with_owner_token(self):
+        with tempfile.TemporaryDirectory() as directory, socket.socket() as occupied:
+            occupied.bind(("127.0.0.1", 0))
+            occupied.listen()
+            port = occupied.getsockname()[1]
+            with patch("sys.argv", ["support-usb", "--state", directory, "serve", "--port", str(port), "--open"]), \
+                 patch("support_usb.__main__.webbrowser.open") as browser:
+                with self.assertRaises(SystemExit):
+                    main()
+                browser.assert_not_called()
+
     def test_output_is_bounded_without_blocking_stderr(self):
         result = run_bounded([sys.executable, "-c", "import sys;sys.stdout.write('x'*2000000);sys.stderr.write('y'*2000000)"], 10)
         self.assertEqual(result["exit_code"], 0)

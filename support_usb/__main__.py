@@ -3,9 +3,19 @@ import json
 import os
 from pathlib import Path
 import shutil
+import threading
 import webbrowser
 
 from .state import Store
+
+
+def open_when_ready(server, url, stopped):
+    """Never hand a login fragment to a browser before our server owns the port."""
+    while not stopped.wait(0.05):
+        if server.started:
+            if not server.should_exit:
+                webbrowser.open(url)
+            return
 
 
 def main():
@@ -20,6 +30,8 @@ def main():
     export = commands.add_parser("export-usb", help="Create a support folder; never formats a drive")
     export.add_argument("destination")
     args = parser.parse_args()
+    if args.action == "serve" and not 1 <= args.port <= 65535:
+        parser.error("Choose a port from 1 to 65535.")
     store = Store(args.state)
     if args.action == "token":
         print(store.token)
@@ -45,9 +57,16 @@ def main():
         store.ensure_identity()
         print(f"Owner console: http://127.0.0.1:{args.port}")
         print(f"Private login token: {store.token_file} (or run the token command)")
+        server = uvicorn.Server(uvicorn.Config(create_app(store), host="127.0.0.1", port=args.port,
+                                               access_log=False))
+        stopped = threading.Event()
         if args.open:
-            webbrowser.open(f"http://127.0.0.1:{args.port}/#token={store.token}")
-        uvicorn.run(create_app(store), host="127.0.0.1", port=args.port, access_log=False)
+            threading.Thread(target=open_when_ready, args=(server,
+                f"http://127.0.0.1:{args.port}/#token={store.token}", stopped), daemon=True).start()
+        try:
+            server.run()
+        finally:
+            stopped.set()
 
 
 if __name__ == "__main__":
