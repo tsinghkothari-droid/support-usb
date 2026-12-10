@@ -45,6 +45,14 @@ Do not grant assisted access to an untrusted controller.
 ## OS installation boundary
 
 `installation_plan` returns official distribution links and next steps. It never invokes a transport or disk utility.
+The live environment also includes a local disk check. Run
+`python3 /opt/support-usb/Install-Target.py list` to see the current inventory.
+Use `capture /dev/DISK` with an explicitly chosen whole disk and save the output in a private file.
+Use `verify RECORD.json` from a later live boot to confirm the recorded computer and disk still match.
+Run capture and verification with `sudo` to read the machine UUID.
+The disk check reads identity and current use only. Keep its record private because it contains hardware identifiers.
+It can re-identify the disk when Linux assigns a different device path.
+It rejects mounted, removable, read-only and ambiguous targets. A valid record does not grant permission to install or erase.
 Future installation adapters need their own target/disk checks, backup handling, signed artifacts, dry runs, and explicit destructive consent.
 They must not reuse a consent record for another computer or another disk.
 
