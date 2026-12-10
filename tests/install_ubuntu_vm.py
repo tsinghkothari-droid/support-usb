@@ -56,10 +56,11 @@ WantedBy=graphical.target
 """
 
 
-def run_vm(command, log, timeout, marker):
+def run_vm(command, log, timeout, marker, *, expect_installer=False):
     try:
         print(f"Starting {log.stem} with a {timeout}s limit", flush=True)
         deadline = time.monotonic() + timeout
+        stage_deadline = time.monotonic() + 360
         with log.open("wb") as output, subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT) as guest:
             try:
                 while time.monotonic() < deadline:
@@ -67,6 +68,13 @@ def run_vm(command, log, timeout, marker):
                         guest.wait(timeout=min(30, max(0.1, deadline - time.monotonic())))
                     except subprocess.TimeoutExpired:
                         print(f"{log.stem}: VM running, {log.stat().st_size} serial bytes captured", flush=True)
+                        if expect_installer:
+                            serial = log.read_bytes()
+                            if b"SUPPORT_USB_INSTALL_ERROR" in serial:
+                                raise RuntimeError("Ubuntu reported an installer error.")
+                            if time.monotonic() >= stage_deadline and b"SUPPORT_USB_DISK_CHECK_STARTED" not in serial:
+                                seed = b"SUPPORT_USB_SEED_LOADED" in serial
+                                raise RuntimeError(f"Ubuntu did not start disk verification. NoCloud seed loaded: {seed}")
                         continue
                     if guest.returncode:
                         raise subprocess.CalledProcessError(guest.returncode, command)
@@ -99,6 +107,15 @@ def build_seed(work):
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)], check=True)
     document = recipe["seed"](record, "support-vm", "operator", password, with_hermes=True, keep_awake_on_ac=True,
                               ssh_public_key=key_path.with_suffix(".pub").read_text())
+    document["bootcmd"] = [["sh", "-c", "echo SUPPORT_USB_SEED_LOADED >/dev/ttyS0"]]
+    document["autoinstall"]["early-commands"].insert(
+        0, ["sh", "-c", "echo SUPPORT_USB_DISK_CHECK_STARTED >/dev/ttyS0"])
+    document["autoinstall"]["early-commands"].append(
+        ["sh", "-c", "echo SUPPORT_USB_DISK_CHECK_PASSED >/dev/ttyS0"])
+    document["autoinstall"]["error-commands"] = [
+        ["sh", "-c", "tail -n 35 /var/log/installer/subiquity-server-debug.log >/dev/ttyS0 2>&1"],
+        ["sh", "-c", "echo SUPPORT_USB_INSTALL_ERROR >/dev/ttyS0"],
+    ]
     document["autoinstall"]["late-commands"] += [
         ["python3", "-c",
          "from pathlib import Path; import sys; p = Path(sys.argv[1]); "
@@ -150,13 +167,13 @@ def main():
         install = qemu + [
             "-kernel", str(work / "vmlinuz"), "-initrd", str(work / "initrd"),
             "-append", "boot=casper layerfs-path=minimal.standard.live.squashfs "
-            "autoinstall console=tty0 console=ttyS0,115200 ---",
+            "autoinstall ds=nocloud console=tty0 console=ttyS0,115200 ---",
             "-drive", f"if=none,id=installer,format=raw,media=cdrom,readonly=on,file={str(iso).replace(',', ',,')}",
             "-device", "ide-cd,bus=ide.0,drive=installer",
             "-drive", f"if=none,id=seed,format=raw,media=cdrom,readonly=on,file={seed_iso}",
             "-device", "ide-cd,bus=ide.1,drive=seed",
         ]
-        run_vm(install, args.logs / "ubuntu-install.log", 1500, "SUPPORT_USB_INSTALL_COMPLETE")
+        run_vm(install, args.logs / "ubuntu-install.log", 1500, "SUPPORT_USB_INSTALL_COMPLETE", expect_installer=True)
         run_vm(qemu, args.logs / "ubuntu-first-boot.log", 300, "SUPPORT_USB_INSTALLED_BOOT_OK")
         subprocess.run(["qemu-img", "compare", str(blank), str(other)], check=True)
         print("PASS: installed Ubuntu Desktop booted from the intended disk and left the other disk blank")
