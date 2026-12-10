@@ -47,7 +47,33 @@ print("Verified the selected installation disk.")
 """
 
 
-def seed(record, hostname, username, password_hash, *, interactive_network=False):
+def wifi_network(mac, ssid, password, *, hidden=False):
+    if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", mac):
+        raise ValueError("Enter the Wi-Fi adapter's permanent MAC address")
+    if int(mac[:2], 16) & 1 or mac == "00:00:00:00:00:00":
+        raise ValueError("Enter a unicast Wi-Fi adapter address")
+    if not 1 <= len(ssid.encode("utf-8")) <= 32 or any(not char.isprintable() for char in ssid):
+        raise ValueError("Enter the exact Wi-Fi name, up to 32 bytes")
+    if not (re.fullmatch(r"[ -~]{8,63}", password) or re.fullmatch(r"[0-9a-fA-F]{64}", password)):
+        raise ValueError("Enter a WPA personal passphrase of 8 to 63 ASCII characters or a 64-digit hex key")
+    access_point = {"password": password}
+    if hidden:
+        access_point["hidden"] = True
+    return {
+        "version": 2,
+        "renderer": "NetworkManager",
+        "wifis": {
+            "support-wifi": {
+                "match": {"macaddress": mac.lower()},
+                "dhcp4": True,
+                "dhcp6": True,
+                "access-points": {ssid: access_point},
+            },
+        },
+    }
+
+
+def seed(record, hostname, username, password_hash, *, interactive_network=False, network=None):
     if not isinstance(record, dict) or record.get("version") != 1:
         raise ValueError("Select a version 1 record from Install-Target.py")
     disk = record.get("disk")
@@ -60,7 +86,7 @@ def seed(record, hostname, username, password_hash, *, interactive_network=False
     if not password_hash.startswith("$6$"):
         raise ValueError("A SHA-512 password hash is required")
     disk_guard = Path(__file__).with_name("Install-Target.py").read_text()
-    return {
+    document = {
         "autoinstall": {
             "version": 1,
             "identity": {"hostname": hostname, "username": username, "password": password_hash},
@@ -73,6 +99,9 @@ def seed(record, hostname, username, password_hash, *, interactive_network=False
             "shutdown": "poweroff",
         }
     }
+    if network is not None:
+        document["autoinstall"]["network"] = network
+    return document
 
 
 def main():
@@ -82,7 +111,12 @@ def main():
     parser.add_argument("--hostname", required=True)
     parser.add_argument("--username", required=True)
     parser.add_argument("--interactive-network", action="store_true", help="Open Ubuntu's network screen")
+    parser.add_argument("--wifi-mac", help="Permanent MAC address of the target Wi-Fi adapter")
+    parser.add_argument("--wifi-ssid", help="Exact Wi-Fi network name")
+    parser.add_argument("--wifi-hidden", action="store_true", help="Connect to a hidden Wi-Fi network")
     args = parser.parse_args()
+    if (args.wifi_mac is None) != (args.wifi_ssid is None) or (args.wifi_hidden and args.wifi_mac is None):
+        parser.error("Provide both --wifi-mac and --wifi-ssid to configure Wi-Fi.")
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError("Choose a new output file")
@@ -98,8 +132,12 @@ def main():
         password_hash = subprocess.check_output(
             ["openssl", "passwd", "-6", "-stdin"], input=password + "\n", text=True, timeout=10,
         ).strip()
+        network = None
+        if args.wifi_mac is not None:
+            network = wifi_network(args.wifi_mac, args.wifi_ssid, getpass("Wi-Fi password: "),
+                                   hidden=args.wifi_hidden)
         document = seed(record, args.hostname, args.username, password_hash,
-                        interactive_network=args.interactive_network)
+                        interactive_network=args.interactive_network, network=network)
         fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as output:
             json.dump(document, output, indent=2)

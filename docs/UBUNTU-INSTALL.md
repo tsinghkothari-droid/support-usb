@@ -1,7 +1,7 @@
 # Install Ubuntu Desktop on a chosen computer
 
 This experimental recipe prepares Ubuntu Desktop 24.04 amd64 to replace a selected internal disk.
-The seed contains a hardware record and password hash. Keep it private.
+The seed contains a hardware record, password hash and any saved Wi-Fi password. Keep it private.
 Test the recipe on a disposable computer first.
 
 1. Boot the computer into Support USB. Open a terminal.
@@ -14,7 +14,10 @@ Test the recipe on a disposable computer first.
    python3 usb/Ubuntu-Autoinstall.py disk.json autoinstall.yaml --hostname ubuntu-desktop --username operator
    ```
 
-   Add `--interactive-network` to choose Wi-Fi in the installer. Without it, the seed allows an offline installation.
+   Add `--wifi-mac MAC --wifi-ssid "Network Name"` to save a WPA personal connection. Enter the password at the prompt.
+   Use the adapter's permanent address from `ethtool -P INTERFACE`. The network name is case-sensitive.
+   Add `--wifi-hidden` for a hidden network. Add `--interactive-network` to choose or change Wi-Fi in the installer.
+   Leave the network options out for offline installation.
 5. Verify an official Ubuntu Desktop 24.04 image. Put the seed on writable Ubuntu installer media next to the
    `casper` directory. A raw image write may leave the installer volume read-only.
    Use the [Ubuntu configuration delivery guide](https://canonical-subiquity.readthedocs-hosted.com/en/latest/tutorial/providing-autoinstall.html)
@@ -22,7 +25,7 @@ Test the recipe on a disposable computer first.
 6. Boot the chosen computer from the Ubuntu installer and review its erase confirmation.
    The installer checks the recorded machine and disk before using the storage layout.
 7. When the installation powers off, remove the installer media. Start the computer from its internal drive.
-   Connect Wi-Fi if needed. Configure Hermes after Ubuntu starts.
+   Connect Wi-Fi if needed. Configure Hermes after Ubuntu starts. Remove the seed from the media before sharing it.
 
 If disk verification fails, read the early-command error in the installer logs. Check the original disk and its
 partition layout before creating a replacement record. Mounting a partition or activating a disk mapping makes

@@ -46,6 +46,7 @@ sudo
 firefox-esr
 xfce4-terminal
 iproute2
+ethtool
 rfkill
 util-linux
 ca-certificates

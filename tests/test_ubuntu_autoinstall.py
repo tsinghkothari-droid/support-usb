@@ -62,3 +62,16 @@ class AutoinstallTests(unittest.TestCase):
 
     def test_guard_aborts_before_storage_on_different_machine(self):
         self.run_guard(same_machine=False)
+
+    def test_seed_preserves_exact_wifi_name_and_uses_networkmanager(self):
+        target = test_install_target.InstallTargetTests()
+        target.setUp()
+        name = 'Office "Guest" #5'
+        network = recipe["wifi_network"]("02:00:00:AA:BB:CC", name, "fake passphrase", hidden=True)
+        document = recipe["seed"](target.record, "test-pc", "operator", "$6$fake", network=network)
+        rendered = json.loads(json.dumps(document))["autoinstall"]["network"]
+        wifi = rendered["wifis"]["support-wifi"]
+        self.assertEqual(rendered["renderer"], "NetworkManager")
+        self.assertEqual(wifi["match"], {"macaddress": "02:00:00:aa:bb:cc"})
+        self.assertEqual(wifi["access-points"], {name: {"password": "fake passphrase", "hidden": True}})
+        self.assertEqual(document["autoinstall"]["interactive-sections"], [])
