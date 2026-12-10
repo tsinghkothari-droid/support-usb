@@ -21,7 +21,8 @@ An AI can run fixed diagnostics and propose commands. Choose per-command approva
 | Running Windows target | Existing owner-configured OpenSSH server; no automatic provisioning |
 | Distribution choice | Ubuntu, Mint, Fedora, Debian catalog and installation plans |
 | Bootable live USB | Debian/XFCE build recipe; development downloads publish only after BIOS and UEFI boot checks |
-| Automatic OS installation | Not implemented; plans never partition or erase disks |
+| Ubuntu Desktop installation | Experimental seed for a verified disk and official Ubuntu 24.04 installer |
+| Hermes on Ubuntu | Optional first boot setup for GUI, terminal and gateway |
 
 This is a development prototype, not a finished commercial appliance.
 It cannot take control before an OS boots and networking works. It does not bypass login, firmware, encryption, or USB autorun restrictions.
@@ -123,10 +124,10 @@ Read [SECURITY.md](SECURITY.md) for the threat model and [the architecture](docs
 For a dedicated Ubuntu Desktop computer, see the [experimental disk-bound installation recipe](docs/UBUNTU-INSTALL.md).
 The separate recipe requires an owner-selected disk and Ubuntu installer media.
 
-## Development
-
 For an existing Ubuntu 24.04 computer, try the [Hermes installation recipe](docs/HERMES-ON-UBUNTU.md).
 It provisions the browser and terminal interfaces and enables the gateway at boot.
+
+## Development
 
 ```sh
 uv sync --locked

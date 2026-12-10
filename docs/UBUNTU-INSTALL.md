@@ -23,10 +23,10 @@ Use that file as the disk record in step 4. Run the Linux capture in steps 1–3
    Add `--wifi-hidden` for a hidden network. Add `--interactive-network` to choose or change Wi-Fi in the installer.
    Leave the network options out for offline installation.
    Add `--with-hermes` to start [Hermes setup](HERMES-ON-UBUNTU.md) automatically on the first boot.
-5. Verify an official Ubuntu Desktop 24.04 image. Put the seed on writable Ubuntu installer media next to the
-   `casper` directory. A raw image write may leave the installer volume read-only.
-   Use the [Ubuntu configuration delivery guide](https://canonical-subiquity.readthedocs-hosted.com/en/latest/tutorial/providing-autoinstall.html)
-   for other delivery methods.
+5. Verify an official Ubuntu Desktop 24.04 image. Put `autoinstall.yaml` next to the `casper` directory
+   if the installer media is writable. For read-only media, generate a new directory using `--nocloud`.
+   Copy its `user-data` and `meta-data` files to the root of a separate FAT volume labeled `CIDATA`.
+   Connect the `CIDATA` volume before booting the Ubuntu installer. [Ubuntu configuration delivery guide](https://canonical-subiquity.readthedocs-hosted.com/en/latest/tutorial/providing-autoinstall.html)
 6. Boot the chosen computer from the Ubuntu installer and review its erase confirmation.
    The installer checks the recorded machine and disk before using the storage layout.
 7. When the installation powers off, remove the installer media. Start the computer from its internal drive.

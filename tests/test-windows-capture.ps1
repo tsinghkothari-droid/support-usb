@@ -1,6 +1,6 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:FixtureBus = 'NVMe'
+$env:SUPPORT_USB_TEST_DISK_BUS = 'NVMe'
 
 function Get-Partition {
     param($DriveLetter, $DiskNumber)
@@ -17,7 +17,7 @@ function Get-Disk {
     if ($Number -ne 7) { throw 'Wrong disk selected.' }
     return [PSCustomObject] @{
         Number = 7; PartitionStyle = 'GPT'; IsBoot = $true; IsSystem = $true
-        IsReadOnly = $false; IsOffline = $false; BusType = $script:FixtureBus
+        IsReadOnly = $false; IsOffline = $false; BusType = $env:SUPPORT_USB_TEST_DISK_BUS
         SerialNumber = ' fixture-serial '; Size = 512000000000; Guid = '{7D940828-C5E1-4BD8-8676-B5F52487523D}'
     }
 }
@@ -39,7 +39,7 @@ if ($record.source -cne 'windows' -or $record.machine -cne '12345678-1234-1234-1
     throw 'Windows capture produced a different record.'
 }
 
-$script:FixtureBus = 'USB'
+$env:SUPPORT_USB_TEST_DISK_BUS = 'USB'
 $blocked = "$output.blocked"
 try {
     & $capture -OutputPath $blocked

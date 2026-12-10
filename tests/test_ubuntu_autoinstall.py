@@ -92,3 +92,16 @@ class AutoinstallTests(unittest.TestCase):
             self.assertEqual(install.read_text(), (Path(__file__).parents[1] / "provision/hermes/install.sh").read_text())
             self.assertIn("OnUnitInactiveSec=5min", timer.read_text())
             self.assertIn("ConditionPathExists=!/var/lib/support-usb-hermes/first-boot-ready", service.read_text())
+
+    def test_nocloud_seed_keeps_the_cloud_config_header_and_private_permissions(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory) / "seed"
+            document = {"autoinstall": {"version": 1}}
+            recipe["write_seed"](root, document, nocloud=True)
+            user = root / "user-data"
+            self.assertEqual(user.read_text().splitlines()[0], "#cloud-config")
+            self.assertEqual(json.loads(user.read_text().split("\n", 1)[1]), document)
+            self.assertTrue((root / "meta-data").read_text().startswith("instance-id: support-usb-"))
+            self.assertEqual(user.stat().st_mode & 0o077, 0)
+            with self.assertRaises(FileExistsError):
+                recipe["write_seed"](root, document, nocloud=True)

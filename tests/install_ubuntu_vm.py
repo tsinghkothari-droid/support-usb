@@ -1,12 +1,12 @@
 """Install Ubuntu Desktop in an isolated VM, then boot its installed disk."""
 
 import argparse
-import json
 from pathlib import Path
 import runpy
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+import sys
 
 
 MACHINE = "fd025d6d-e616-45a2-88ae-3fd05337c2ce"
@@ -52,15 +52,20 @@ WantedBy=graphical.target
 
 
 def run_vm(command, log, timeout, marker):
-    with log.open("wb") as output:
-        subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, check=True, timeout=timeout)
-    if marker.encode() not in log.read_bytes():
-        raise RuntimeError(f"VM exited without {marker}. See {log}")
+    try:
+        with log.open("wb") as output:
+            subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, check=True, timeout=timeout)
+        if marker.encode() not in log.read_bytes():
+            raise RuntimeError(f"VM exited without {marker}. See {log}")
+    except (subprocess.SubprocessError, RuntimeError):
+        with log.open("rb") as output:
+            output.seek(max(0, log.stat().st_size - 12000))
+            print(output.read().decode(errors="replace"), file=sys.stderr)
+        raise
 
 
 def build_seed(work):
     seed_dir = work / "seed"
-    seed_dir.mkdir()
     recipe = runpy.run_path(ROOT / "usb" / "Ubuntu-Autoinstall.py")
     record = {
         "version": 1, "machine": MACHINE,
@@ -81,8 +86,7 @@ def build_seed(work):
         ["systemctl", "--root=/target", "enable", "support-usb-test-boot.service"],
         ["sh", "-c", "echo SUPPORT_USB_INSTALL_COMPLETE >/dev/ttyS0"],
     ]
-    (seed_dir / "user-data").write_text("#cloud-config\n" + json.dumps(document) + "\n")
-    (seed_dir / "meta-data").write_text(f"instance-id: {MACHINE}\n")
+    recipe["write_seed"](seed_dir, document, nocloud=True)
     seed_iso = work / "seed.iso"
     subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-V", "CIDATA", "-J", "-R",
                     "-o", str(seed_iso), str(seed_dir)], check=True)
@@ -121,7 +125,8 @@ def main():
         ]
         install = qemu + [
             "-kernel", str(work / "vmlinuz"), "-initrd", str(work / "initrd"),
-            "-append", "boot=casper autoinstall console=tty0 console=ttyS0,115200 ---",
+            "-append", "boot=casper layerfs-path=minimal.standard.live.squashfs "
+            "autoinstall console=tty0 console=ttyS0,115200 ---",
             "-drive", f"if=none,id=installer,format=raw,media=cdrom,readonly=on,file={str(iso).replace(',', ',,')}",
             "-device", "ide-cd,bus=ide.0,drive=installer",
             "-drive", f"if=none,id=seed,format=raw,media=cdrom,readonly=on,file={seed_iso}",

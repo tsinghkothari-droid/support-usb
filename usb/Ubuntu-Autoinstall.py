@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import uuid
 
 
 GUARD = r"""
@@ -134,10 +135,27 @@ def seed(record, hostname, username, password_hash, *, interactive_network=False
     return document
 
 
+def write_private(path, content):
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+        output.write(content)
+
+
+def write_seed(path, document, *, nocloud=False):
+    content = json.dumps(document, indent=2) + "\n"
+    if not nocloud:
+        write_private(path, content)
+        return
+    path.mkdir(mode=0o700)
+    write_private(path / "user-data", "#cloud-config\n" + content)
+    write_private(path / "meta-data", f"instance-id: support-usb-{uuid.uuid4()}\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("record", type=Path)
-    parser.add_argument("output", type=Path, help="New private autoinstall.yaml file")
+    parser.add_argument("output", type=Path, help="New private autoinstall.yaml file or NoCloud directory")
+    parser.add_argument("--nocloud", action="store_true", help="Generate user-data and meta-data for a CIDATA volume")
     parser.add_argument("--hostname", required=True)
     parser.add_argument("--username", required=True)
     parser.add_argument("--interactive-network", action="store_true", help="Open Ubuntu's network screen")
@@ -169,10 +187,7 @@ def main():
                                    hidden=args.wifi_hidden)
         document = seed(record, args.hostname, args.username, password_hash,
                         interactive_network=args.interactive_network, network=network, with_hermes=args.with_hermes)
-        fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as output:
-            json.dump(document, output, indent=2)
-            output.write("\n")
+        write_seed(args.output, document, nocloud=args.nocloud)
     except (EOFError, OSError, subprocess.SubprocessError, ValueError) as error:
         parser.exit(1, f"Seed creation stopped: {error}\n")
     print(f"Saved {args.output}. Keep this file private.")
