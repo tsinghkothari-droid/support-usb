@@ -26,7 +26,6 @@ live-config-systemd
 network-manager
 network-manager-applet
 nm-connection-editor
-network-manager-tui
 openssh-server
 openssh-client
 python3
