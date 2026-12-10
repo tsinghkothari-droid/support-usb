@@ -59,5 +59,7 @@ jobs:
         run: docker exec session-test python3 -m support_usb --state /root/controller-state export-usb /opt/support-usb-kit
       - name: Check actual session start, stop, and expiry
         run: docker exec -e SUPPORT_USB_DISPOSABLE_TEST=1 session-test python3 tests/integration_session.py
+      - name: Verify installed Ubuntu SSH provisioning and login
+        run: docker exec -e SUPPORT_USB_DISPOSABLE_TEST=1 session-test python3 tests/integration_installed_ssh.py
       - if: always()
         run: docker rm -f session-test
