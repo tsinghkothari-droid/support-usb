@@ -50,6 +50,10 @@ The virtual machines had no host disks attached. Their network adapter was virtu
 The [updated live image](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48668420833) also passed the BIOS and UEFI USB storage tests.
 The UEFI USB test ran the offline network report.
 
+In a separate local QEMU test, the `v0.1.0-alpha.8` kernel and initramfs started with no USB storage attached.
+After 30 seconds, QEMU attached the release ISO as a read-only USB drive.
+Debian found the drive and reached the login prompt. This test covered delayed live-media discovery after the kernel started.
+
 ## Ubuntu installation and Hermes
 
 The [Hermes test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48671603330) passed at commit `eb5b3b6`.
