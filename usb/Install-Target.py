@@ -68,12 +68,24 @@ def verify(disks, manifest, machine):
         raise ValueError("Unsupported disk record")
     if manifest.get("machine") != identifier(machine):
         raise ValueError("The disk record belongs to a different computer")
+    windows = manifest.get("source") == "windows"
+    if windows:
+        recorded = manifest["disk"]
+        if not recorded["serial"] or not recorded["partitions"]:
+            raise ValueError("Windows records require a disk serial and at least one GPT partition")
+        identifier(recorded["partition_table"])
+        for part in recorded["partitions"]:
+            identifier(part)
     matches = []
     for disk in disks:
         try:
             current = capture(disks, disk["path"], machine)
         except ValueError:
             continue
+        if windows:
+            # The Windows disk API may present WWN identifiers differently.
+            current["source"] = "windows"
+            current["disk"].pop("wwn")
         if current == manifest:
             matches.append(disk["path"])
     if len(matches) != 1:

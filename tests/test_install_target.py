@@ -42,3 +42,14 @@ class InstallTargetTests(unittest.TestCase):
         ):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 verify([changed], self.record, MACHINE)
+
+    def test_windows_record_matches_guid_serial_and_capacity(self):
+        windows_disk = self.disk | {
+            "ptuuid": "7d940828-c5e1-4bd8-8676-b5f52487523d",
+            "children": [self.part | {"partuuid": "68d20702-0fa1-4284-be6e-b53c3690ec88"}],
+        }
+        record = capture([windows_disk], windows_disk["path"], MACHINE) | {"source": "windows"}
+        record["disk"].pop("wwn")
+        self.assertEqual(verify([windows_disk], record, MACHINE), "/dev/sda")
+        with self.assertRaises(ValueError):
+            verify([windows_disk | {"serial": "replacement-disk"}], record, MACHINE)

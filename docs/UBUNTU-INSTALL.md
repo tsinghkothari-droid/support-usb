@@ -4,6 +4,10 @@ This experimental recipe prepares Ubuntu Desktop 24.04 amd64 to replace a select
 The seed contains a hardware record, password hash and any saved Wi-Fi password. Keep it private.
 Test the recipe on a disposable computer first.
 
+If Windows still starts, you can capture its internal GPT disk first. Open `Capture-Windows-Disk.cmd` from the
+writable Support USB folder. It saves `windows-disk.json` without changing the Windows disk or rebooting.
+Use that file as the disk record in step 4. Run the Linux capture in steps 1–3 if the Windows record cannot be verified.
+
 1. Boot the computer into Support USB. Open a terminal.
 2. Run `sudo python3 /opt/support-usb/Install-Target.py list`. Find the intended internal disk.
 3. Run `sudo python3 /opt/support-usb/Install-Target.py capture /dev/DISK`.
