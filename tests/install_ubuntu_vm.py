@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import sys
+import time
 
 
 MACHINE = "fd025d6d-e616-45a2-88ae-3fd05337c2ce"
@@ -57,8 +58,24 @@ WantedBy=graphical.target
 
 def run_vm(command, log, timeout, marker):
     try:
-        with log.open("wb") as output:
-            subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, check=True, timeout=timeout)
+        print(f"Starting {log.stem} with a {timeout}s limit", flush=True)
+        deadline = time.monotonic() + timeout
+        with log.open("wb") as output, subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT) as guest:
+            try:
+                while time.monotonic() < deadline:
+                    try:
+                        guest.wait(timeout=min(30, max(0.1, deadline - time.monotonic())))
+                    except subprocess.TimeoutExpired:
+                        print(f"{log.stem}: VM running, {log.stat().st_size} serial bytes captured", flush=True)
+                        continue
+                    if guest.returncode:
+                        raise subprocess.CalledProcessError(guest.returncode, command)
+                    break
+                else:
+                    raise subprocess.TimeoutExpired(command, timeout)
+            finally:
+                if guest.poll() is None:
+                    guest.kill()
         if marker.encode() not in log.read_bytes():
             raise RuntimeError(f"VM exited without {marker}. See {log}")
     except (subprocess.SubprocessError, RuntimeError):

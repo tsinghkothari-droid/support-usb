@@ -2,13 +2,15 @@
 
 import argparse
 import base64
-from getpass import getpass
+from getpass import GetPassWarning, getpass
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+from tempfile import NamedTemporaryFile
 import uuid
+import warnings
 
 
 GUARD = r"""
@@ -248,9 +250,27 @@ def seed(record, hostname, username, password_hash, *, interactive_network=False
 
 
 def write_private(path, content):
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as output:
-        output.write(content)
+    reserved = False
+    staging = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                prefix=".support-usb-", delete=False) as output:
+            staging = Path(output.name)
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+        # Reserve the name exclusively, then publish the completed document.
+        # This also works on removable media that do not support hard links.
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        reserved = True
+        os.close(descriptor)
+        staging.replace(path)
+        reserved = False
+    finally:
+        if staging is not None:
+            staging.unlink(missing_ok=True)
+        if reserved:
+            path.unlink(missing_ok=True)
 
 
 def write_seed(path, document, *, nocloud=False):
@@ -259,8 +279,23 @@ def write_seed(path, document, *, nocloud=False):
         write_private(path, content)
         return
     path.mkdir(mode=0o700)
-    write_private(path / "user-data", "#cloud-config\n" + content)
-    write_private(path / "meta-data", f"instance-id: support-usb-{uuid.uuid4()}\n")
+    metadata = path / "meta-data"
+    try:
+        write_private(metadata, f"instance-id: support-usb-{uuid.uuid4()}\n")
+        write_private(path / "user-data", "#cloud-config\n" + content)
+    except BaseException:
+        metadata.unlink(missing_ok=True)
+        path.rmdir()
+        raise
+
+
+def private_prompt(prompt):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", GetPassWarning)
+        try:
+            return getpass(prompt)
+        except GetPassWarning:
+            raise ValueError("Open a terminal that can hide passwords before creating the seed") from None
 
 
 def main():
@@ -287,17 +322,17 @@ def main():
         print("Using this seed will erase the recorded disk when Ubuntu installs.")
         if input("Type ERASE RECORDED DISK to prepare the seed: ") != "ERASE RECORDED DISK":
             raise ValueError("Disk replacement was not requested")
-        password = getpass("New Ubuntu password: ")
+        password = private_prompt("New Ubuntu password: ")
         if len(password) < 12 or "\r" in password or "\n" in password:
             raise ValueError("Use a password of at least 12 characters")
-        if password != getpass("Repeat the new password: "):
+        if password != private_prompt("Repeat the new password: "):
             raise ValueError("The passwords did not match")
         password_hash = subprocess.check_output(
             ["openssl", "passwd", "-6", "-stdin"], input=password + "\n", text=True, timeout=10,
         ).strip()
         network = None
         if args.wifi_mac is not None:
-            network = wifi_network(args.wifi_mac, args.wifi_ssid, getpass("Wi-Fi password: "),
+            network = wifi_network(args.wifi_mac, args.wifi_ssid, private_prompt("Wi-Fi password: "),
                                    hidden=args.wifi_hidden)
         document = seed(record, args.hostname, args.username, password_hash,
                         interactive_network=args.interactive_network, network=network, with_hermes=args.with_hermes,

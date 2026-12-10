@@ -107,6 +107,14 @@ class AutoinstallTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 recipe["write_seed"](root, document, nocloud=True)
 
+    def test_seed_write_failure_leaves_no_partial_document(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "autoinstall.yaml"
+            with patch.object(Path, "replace", side_effect=OSError("media disconnected")):
+                with self.assertRaisesRegex(OSError, "media disconnected"):
+                    recipe["write_seed"](path, {"autoinstall": {"version": 1}})
+            self.assertEqual(list(path.parent.iterdir()), [])
+
     def test_ac_power_defaults_preserve_existing_profiles_and_battery_settings(self):
         stage_files, update_profiles, _ = recipe["ac_power_stage"]()
         with TemporaryDirectory() as directory:
