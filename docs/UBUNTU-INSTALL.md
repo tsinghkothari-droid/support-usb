@@ -27,3 +27,7 @@ Test the recipe on a disposable computer first.
 If disk verification fails, read the early-command error in the installer logs. Check the original disk and its
 partition layout before creating a replacement record. Mounting a partition or activating a disk mapping makes
 the disk ineligible. A changed partition table must be reviewed before another attempt.
+
+The VM test boots the official installer with a NoCloud seed disk. It verifies that Ubuntu starts
+its display manager from the selected virtual disk and that a second virtual disk remains blank.
+See the GitHub Actions run for the result and its serial logs.
