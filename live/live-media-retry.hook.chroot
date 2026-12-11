@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+live_boot=/usr/lib/live/boot/9990-main.sh
+# Debian 13 searches immediately but stops after 60 checks. Keep scanning
+# if USB enumeration is slow. A drive that is already ready still boots at once.
+if [ "$(grep -F -c 'while [ "$i" -lt 60 ]' "$live_boot")" != 1 ]; then
+    printf 'The Debian live-boot search loop changed. Review the recovery retry hook.\n' >&2
+    exit 1
+fi
+sed -i 's/while \[ "$i" -lt 60 \]/echo "Looking for the recovery USB"\n\t\t\twhile [ "$i" -lt 150 ]/' "$live_boot"
+sh -n "$live_boot"
+update-initramfs -u -k all

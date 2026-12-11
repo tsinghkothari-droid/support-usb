@@ -76,8 +76,8 @@ The [Debian live-boot manual](https://manpages.debian.org/trixie/live-boot-doc/l
 
 ### Recover an older GRUB configuration
 
-The current Support USB image starts scanning for live media without a custom delay. Debian live-boot tries up to 60 times.
-A custom `live-media-timeout=120` postpones detection beyond that scan window.
+The recovery build starts scanning immediately and allows up to 150 checks for slow USB detection.
+Older images used Debian's stock 60-check window. In those images, `live-media-timeout=120` can delay detection until after the scan ends.
 
 1. Highlight the normal live entry in GRUB and press **e**.
 2. Remove `live-media-timeout=120` from the line that starts with `linux`.
