@@ -240,6 +240,23 @@ class APITests(unittest.TestCase):
         self.assertEqual(result["exit_code"], 0)
         self.assertEqual(self.store.device(device["id"]), device | {"host": "192.0.2.43"})
 
+    def test_magicdns_recovery_uses_only_private_vpn_addresses_with_the_pinned_key(self):
+        device = self.store.pair(pair_data(host="100.64.0.1", local_hostname=" Laptop.My-VPN.ts.net. "))
+        attempted_hosts = []
+
+        def runner(candidate, identity, packet):
+            attempted_hosts.append(candidate["host"])
+            self.assertEqual(candidate["host_key"], device["host_key"])
+            return {"exit_code": 0 if candidate["host"] == "100.64.0.2" else 255, "timed_out": False}
+
+        dns = '["8.8.8.8", "192.0.2.42", "fd7a:115c:a1e0::10", "100.64.0.2"]'
+        with patch("support_usb.transport.subprocess.check_output", return_value=dns) as lookup:
+            result = Service(self.store, runner).diagnose(device["id"], "system")
+        self.assertEqual(lookup.call_args.args[0][-1], "laptop.my-vpn.ts.net")
+        self.assertEqual(attempted_hosts, ["100.64.0.1", "100.64.0.2"])
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(self.store.device(device["id"]), device | {"host": "100.64.0.2"})
+
 
 class GuardTests(unittest.TestCase):
     def setUp(self):

@@ -15,6 +15,11 @@ import tempfile
 from .process import run_bounded
 
 
+RECONNECT_HOSTNAME_MAX_LENGTH = 135
+DNS_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+TAILSCALE_NETWORKS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+
+
 def host_address(value):
     if not isinstance(value, str) or "%" in value:
         raise ValueError("Use a literal IP address without a zone identifier")
@@ -22,17 +27,18 @@ def host_address(value):
 
 
 def local_hostname(value):
-    if not isinstance(value, str):
-        raise ValueError("Enter a local hostname such as workshop-pc.local")
+    error = "Enter a .local hostname or the full MagicDNS name from your private VPN."
+    if not isinstance(value, str) or len(value) > RECONNECT_HOSTNAME_MAX_LENGTH:
+        raise ValueError(error)
     name = value.strip().lower().removesuffix(".")
-    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local", name):
-        raise ValueError("Enter a local hostname such as workshop-pc.local")
+    if not re.fullmatch(rf"{DNS_LABEL}\.(?:local|{DNS_LABEL}\.ts\.net)", name):
+        raise ValueError(error)
     return name
 
 
 def resolve_local(name):
     name = local_hostname(name)
-    # Use the system resolver for mDNS, with a deadline outside getaddrinfo.
+    # Use the system resolver so local DNS and VPN DNS settings apply.
     code = (
         "import json,socket,sys; "
         "print(json.dumps([a[4][0] for a in socket.getaddrinfo(sys.argv[1], None, type=socket.SOCK_STREAM) "
@@ -44,6 +50,8 @@ def resolve_local(name):
     except (OSError, subprocess.SubprocessError):
         return []
     addresses = dict.fromkeys(ipaddress.ip_address(address) for address in json.loads(output))
+    if name.endswith(".ts.net"):
+        addresses = [address for address in addresses if any(address in network for network in TAILSCALE_NETWORKS)]
     return [str(address) for address in sorted(addresses, key=lambda address: address.version)
             if not address.is_link_local or address.version == 4]
 
