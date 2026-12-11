@@ -18,13 +18,13 @@ An AI can run fixed diagnostics and propose commands. Choose per-command approva
 | Timed AI control | Owner-enabled automatic commands for one chosen target and duration |
 | AI integration | Local MCP server; no pairing or approval tool |
 | Linux support launcher | Temporary, source-IP-restricted SSH server with target-side expiry |
-| Running Windows target | Existing owner-configured OpenSSH server; no automatic provisioning |
+| Running Windows target | Existing owner-configured OpenSSH server, standard-account controller key setup, and a connection card |
 | Remote desktop | Loopback RDP tunnel over a paired, owner-configured OpenSSH server |
 | Distribution choice | Ubuntu, Mint, Fedora, Debian catalog and installation plans |
 | Bootable live USB | Debian/XFCE build recipe; development downloads publish only after BIOS and UEFI boot checks |
 | Ubuntu Desktop installation | Experimental seed for a verified disk and official Ubuntu 24.04 installer |
 | Fedora Workstation installation | Experimental Fedora 44 Kickstart with verified-disk setup over wired networking |
-| Hermes on Ubuntu | Optional first boot setup for GUI, terminal and gateway |
+| Hermes on Ubuntu | Optional first-boot gateway, setup progress and retry, and GUI and terminal interfaces |
 
 This is a development prototype, not a finished commercial appliance.
 It cannot take control before an OS boots and networking works. It does not bypass login, firmware, encryption, or USB autorun restrictions.
@@ -73,7 +73,7 @@ Check [Releases](https://github.com/tsinghkothari-droid/support-usb/releases) fo
 Not every source commit has a published image. Release notes state exactly which checks passed.
 
 - **Running Linux:** use `Start-Linux.sh` or the documented terminal command. The owner approves a 30-minute session locally.
-- **Running Windows:** configure OpenSSH using [WINDOWS.md](usb/WINDOWS.md), then show the connection information.
+- **Running Windows:** configure OpenSSH, approve the exported controller key, and compare the connection details. [Windows setup](usb/WINDOWS.md)
 - **Unbootable Windows/Linux:** use the [live-image build recipe](docs/LIVE-IMAGE.md) to boot an independent Linux desktop.
 
 Connect the controller and target through a trusted reachable network or an owner-configured VPN.
@@ -165,7 +165,7 @@ See [VALIDATION.md](docs/VALIDATION.md) for results and remaining gaps.
 ## Commercial direction
 
 Original source is MIT licensed and can be used commercially. Dependencies and OS images retain their own licenses.
-The next steps include tested Windows session provisioning, private network setup, and more distribution-specific installation adapters.
+The next steps include OpenSSH installation on Windows, private network setup, and more distribution-specific installation adapters.
 Each installation adapter must bind approval to a verified machine and disk identity. An insertion event is never sufficient disk-erasure consent.
 Commercial releases also need hardware tests, secure updates, incident response, and support policies.
 
