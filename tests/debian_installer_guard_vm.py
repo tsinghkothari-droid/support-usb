@@ -64,7 +64,29 @@ def digest(path):
 
 
 def run_install(command, disk_boot, output, logs, spare_before, spare):
-    subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, check=True, timeout=1800)
+    deadline = time.monotonic() + 1800
+    with subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT) as guest:
+        try:
+            while time.monotonic() < deadline:
+                try:
+                    status = guest.wait(timeout=min(15, max(0.1, deadline - time.monotonic())))
+                except subprocess.TimeoutExpired:
+                    serial = logs.read_bytes()
+                    for error in (b"Your installation media couldn't be mounted",
+                                  b"Support USB stopped before partitioning",
+                                  b"Installation step failed"):
+                        if error in serial:
+                            raise RuntimeError(f"Debian reported {error.decode()}. See {logs}")
+                    continue
+                if status:
+                    raise subprocess.CalledProcessError(status, command)
+                break
+            else:
+                raise subprocess.TimeoutExpired(command, 1800)
+        finally:
+            if guest.poll() is None:
+                guest.kill()
+                guest.wait()
     output.flush()
     with logs.with_suffix(".desktop.log").open("wb") as desktop:
         subprocess.run(disk_boot, stdout=desktop, stderr=subprocess.STDOUT, check=True, timeout=240)
@@ -146,7 +168,12 @@ def main():
             shutil.copyfile("/usr/share/OVMF/OVMF_VARS_4M.fd", nvram)
             base.extend(("-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
                          "-drive", f"if=pflash,format=raw,file={nvram}"))
-        command = [*base, "-cdrom", str(image), "-kernel", str(work / "vmlinuz"),
+        media = ["-cdrom", str(image)]
+        if args.install:
+            media = ["-device", "qemu-xhci,id=xhci",
+                     "-drive", f"if=none,id=debian,readonly=on,format=raw,file={image}",
+                     "-device", "usb-storage,bus=xhci.0,drive=debian,removable=on"]
+        command = [*base, *media, "-kernel", str(work / "vmlinuz"),
                    "-initrd", str(work / "initrd.gz"), "-append",
                    "auto=true priority=critical preseed/file=/cdrom/preseed.cfg console=ttyS0,115200n8"]
         if args.install:
