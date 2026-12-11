@@ -58,8 +58,9 @@ jobs:
       - name: Package source and retain the image before boot tests
         run: |
           git archive --format=zip --prefix=support-usb/ HEAD > artifacts/support-usb-source.zip
-          cd artifacts
-          sha256sum support-usb-amd64.iso support-usb-source.zip packages.txt image-build.json > SHA256SUMS
+          (cd artifacts && sha256sum support-usb-amd64.iso support-usb-source.zip packages.txt image-build.json > SHA256SUMS)
+          python3 live/package_sbom.py artifacts
+          (cd artifacts && sha256sum recovery-packages.cdx.json >> SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: support-usb-image
@@ -68,6 +69,7 @@ jobs:
             artifacts/support-usb-source.zip
             artifacts/SHA256SUMS
             artifacts/packages.txt
+            artifacts/recovery-packages.cdx.json
             artifacts/image-build.json
           compression-level: 0
           retention-days: 14

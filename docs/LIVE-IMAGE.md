@@ -95,7 +95,8 @@ See [VALIDATION.md](VALIDATION.md) for evidence and exact coverage.
 - Repeat session expiry and cleanup tests on physical hardware.
 - Test display scaling, keyboard layouts, accessibility, and sleep behavior.
 - Review each firmware license and ship the required notices.
-- Add signed artifacts, SBOMs, and an update/revocation process before a commercial release.
+- Extend the package SBOM to cover bundled application code and optional installed components.
+- Define how to notify users about security updates and revoke affected releases.
 
 The recipe follows the [Debian Live Manual](https://live-team.pages.debian.net/live-manual/html/live-manual.en.html).
 
