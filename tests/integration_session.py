@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support_usb import transport  # noqa: E402
 
 
-def run(*args):
-    return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+def run(*args, input_text=None):
+    return subprocess.run(args, check=True, capture_output=True, text=True, input=input_text).stdout
 
 
 def main():
@@ -23,10 +23,7 @@ def main():
     baseline = hashlib.sha256(Path("/etc/ssh/sshd_config").read_bytes()).digest()
     unit_before = run("systemctl", "show", "ssh.service", "--property=ActiveState", "--value")
 
-    def start():
-        output = run("python3", str(bundle/"session.py"), "start", "--controller-ip", "127.0.0.1",
-                     "--public-key", str(bundle/"controller.pub"), "--mode", "diagnostics", "--minutes", "1")
-        card = json.loads(output)
+    def check_diagnostics(card):
         assert card["port"] == 22222
         scan = transport.scan("127.0.0.1", 22222)
         assert scan["fingerprint"] == card["fingerprint"]
@@ -35,16 +32,24 @@ def main():
         assert result["exit_code"] == 0, result
         result = transport.execute(target, identity, {"operation": "exec", "command": "id"})
         assert result["exit_code"] == 126, result
-        return card
 
-    start()
-    print("PASS actual launcher starts a key-pinned diagnostic session", flush=True)
-    run("python3", str(bundle/"session.py"), "stop")
+    start = ("sh", str(bundle/"Start-Linux.sh"), "--terminal")
+    declined = run(*start, input_text="127.0.0.1\n\nn\n")
+    assert "Session cancelled" in declined
+    assert not Path("/run/support-usb-session").exists()
+    output = run(*start, input_text="127.0.0.1\n\ny\n")
+    card = json.loads(output[output.index("{\n"):])
+    assert card["mode"] == "diagnostics"
+    check_diagnostics(card)
+    print("PASS terminal launcher requires approval and starts a pinned diagnostic session", flush=True)
+    run("sh", str(bundle/"Stop-Linux.sh"), "--terminal")
     assert not Path("/run/support-usb-session").exists()
     assert hashlib.sha256(Path("/etc/ssh/sshd_config").read_bytes()).digest() == baseline
     assert run("systemctl", "show", "ssh.service", "--property=ActiveState", "--value") == unit_before
     print("PASS manual stop removes session and preserves the existing SSH service", flush=True)
-    start()
+    output = run("python3", str(bundle/"session.py"), "start", "--controller-ip", "127.0.0.1",
+                 "--public-key", str(bundle/"controller.pub"), "--mode", "diagnostics", "--minutes", "1")
+    check_diagnostics(json.loads(output))
     print("Waiting for the real one-minute systemd expiry…", flush=True)
     deadline = time.monotonic() + 75
     while time.monotonic() < deadline:
