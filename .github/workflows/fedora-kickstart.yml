@@ -11,6 +11,10 @@ permissions:
   contents: read
 jobs:
   install:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [install, reject-mismatch]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -35,14 +39,20 @@ jobs:
           printf '%s  %s\n' bd285201494dd0ba09b54d05ac707de1401668b8512a573edb5922dcf9d7067e \
             "$RUNNER_TEMP/fedora.iso" | sha256sum --check
       - name: Install Fedora and verify the chosen and spare disks
+        env:
+          TEST_SCENARIO: ${{ matrix.scenario }}
         run: |
           # The shell started by sg expands RUNNER_TEMP.
           # shellcheck disable=SC2016
-          sg kvm -c 'exec python3 tests/install_fedora_vm.py "$RUNNER_TEMP/fedora.iso" --logs artifacts/fedora-test'
+          sg kvm -c '
+            set --
+            if test "$TEST_SCENARIO" = reject-mismatch; then set -- --reject-mismatch; fi
+            exec python3 tests/install_fedora_vm.py "$RUNNER_TEMP/fedora.iso" --logs artifacts/fedora-test "$@"
+          '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: fedora-install-logs
+          name: fedora-install-logs-${{ matrix.scenario }}
           path: |
             artifacts/fedora-test/*.log
             artifacts/fedora-test/*.png

@@ -25,13 +25,15 @@ systemctl --no-block poweroff
 """
 
 
-def seed_volume(work):
+def seed_volume(work, *, reject_mismatch=False):
     recipe = runpy.run_path(ROOT / "usb" / "Fedora-Kickstart.py")
     record = {
         "version": 1, "source": "windows", "machine": MACHINE,
         "disk": {"serial": SERIAL, "size": DISK_BYTES,
                  "partition_table": DISK_GUID, "partitions": [PARTITION_GUID]},
     }
+    if reject_mismatch:
+        record["machine"] = "a90a76f6-c2a8-469d-a662-873988efeeab"
     hash_value = subprocess.check_output(
         ["openssl", "passwd", "-6", "-stdin"], input="disposable-vm-only\n", text=True,
     ).strip()
@@ -44,6 +46,18 @@ def seed_volume(work):
         'open("/dev/ttyS0", "w").write("SUPPORT_USB_DISK_CHECK_PASSED\\n")',
         1,
     )
+    if reject_mismatch:
+        failure = '    raise SystemExit(f"Installation stopped before disk setup: {error}") from None'
+        if failure not in recipe_text:
+            raise RuntimeError("Could not instrument the installer disk guard")
+        recipe_text = recipe_text.replace(
+            failure,
+            '    if "different computer" in str(error):\n'
+            '        with open("/dev/ttyS0", "w") as serial:\n'
+            '            serial.write("SUPPORT_USB_DISK_CHECK_REJECTED\\nSUPPORT_USB_INSTALL_ERROR\\n")\n'
+            + failure,
+            1,
+        )
     recipe_text += f"""
 %post --erroronfail --log=/root/support-usb-test-post.log
 set -eu
@@ -82,6 +96,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
     parser.add_argument("--logs", type=Path, required=True)
+    parser.add_argument("--reject-mismatch", action="store_true")
     args = parser.parse_args()
     iso = args.iso.resolve(strict=True)
     args.logs.mkdir(parents=True, exist_ok=True)
@@ -99,7 +114,7 @@ def main():
         label = descriptor[40:72].decode("ascii").strip()
         if label != "Fedora-E-dvd-x86_64-44":
             raise ValueError(f"Unexpected Fedora ISO label: {label!r}")
-        seed = seed_volume(work)
+        seed = seed_volume(work, reject_mismatch=args.reject_mismatch)
         nvram = work / "vars.fd"
         monitor = work / "qmp.sock"
         shutil.copyfile("/usr/share/OVMF/OVMF_VARS_4M.fd", nvram)
@@ -134,6 +149,24 @@ def main():
             "-drive", f"if=none,id=seed,format=raw,readonly=on,file={seed}",
             "-device", "usb-storage,bus=xhci.0,drive=seed,removable=on",
         ]
+        if args.reject_mismatch:
+            original = work / "original.qcow2"
+            subprocess.run(["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(target), str(original)], check=True)
+            log = args.logs / "fedora-rejected.log"
+            try:
+                run_vm(install, log, 420, "SUPPORT_USB_INSTALL_COMPLETE", monitor=monitor, expect_installer=True)
+            except RuntimeError:
+                serial = log.read_bytes()
+                if (b"SUPPORT_USB_DISK_CHECK_REJECTED" not in serial
+                        or b"SUPPORT_USB_DISK_CHECK_PASSED" in serial
+                        or b"SUPPORT_USB_INSTALL_COMPLETE" in serial):
+                    raise
+            else:
+                raise RuntimeError("The installer accepted a disk record for another machine")
+            subprocess.run(["qemu-img", "compare", str(original), str(target)], check=True)
+            subprocess.run(["qemu-img", "compare", str(blank), str(spare)], check=True)
+            print("PASS: Fedora rejected the wrong machine and both virtual disks remained unchanged")
+            return
         run_vm(install, args.logs / "fedora-install.log", 2200, "SUPPORT_USB_INSTALL_COMPLETE",
                monitor=monitor, expect_installer=True)
         monitor.unlink(missing_ok=True)
