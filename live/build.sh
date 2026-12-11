@@ -96,7 +96,7 @@ cat >config/includes.chroot/usr/share/applications/support-usb-network.desktop <
 [Desktop Entry]
 Type=Application
 Name=Check network
-Exec=xfce4-terminal --hold --execute python3 /opt/support-usb/Network-Check.py
+Exec=python3 /opt/support-usb/Network-Check.py --desktop
 Icon=network-wireless
 Terminal=false
 Categories=System;Network;
