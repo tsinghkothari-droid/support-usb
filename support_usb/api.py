@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from .catalog import CATALOG
 from .service import Service
 from . import transport
+from .transport import RECONNECT_HOSTNAME_MAX_LENGTH
 
 
 class Scan(BaseModel):
@@ -27,7 +28,7 @@ class Pair(Scan):
     transport: str = "session"
     mode: str = "assisted"
     minutes: int = Field(default=30, ge=1, le=120)
-    local_hostname: str = Field(default="", max_length=70)
+    local_hostname: str = Field(default="", max_length=RECONNECT_HOSTNAME_MAX_LENGTH)
 
 
 class Command(BaseModel):
@@ -40,7 +41,7 @@ class Approval(BaseModel):
 
 class Reconnect(BaseModel):
     host: str
-    local_hostname: str | None = Field(default=None, max_length=70)
+    local_hostname: str | None = Field(default=None, max_length=RECONNECT_HOSTNAME_MAX_LENGTH)
 
 
 def create_app(store, runner=transport.execute):
