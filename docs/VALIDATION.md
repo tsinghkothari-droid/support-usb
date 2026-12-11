@@ -73,6 +73,23 @@ The [Ubuntu VM test](https://github.com/tsinghkothari-droid/support-usb/actions/
 The intended virtual disk booted Ubuntu Desktop with an active display manager. QEMU confirmed that the spare virtual disk remained blank.
 The VM was offline. This test does not cover Wi-Fi association or Hermes model authorization.
 
+### Physical MSI deployment
+
+One MSI Modern 14 A10M ran installed Ubuntu 24.04.5 LTS with Secure Boot enabled and the desktop display manager active.
+On AC power, the machine stayed reachable over owner-paired SSH. The Hermes gateway was active and answered its local HTTP status check.
+The owner also connected a ChatGPT account and verified a model response.
+This machine used a separately configured Hermes service.
+The [public Ubuntu recipe test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48724525682)
+verified first-boot retry, automatic gateway restart, and a successful request to the web interface over localhost.
+
+The internal Intel Wi-Fi driver logged an initialization failure. A MediaTek MT7601U USB adapter
+(USB ID `148f:7601`, Linux driver `mt7601u`) connected with an automatically started NetworkManager profile.
+If the internal adapter is missing from the Ubuntu network menu on this model, check `nmcli device status`.
+Try wired networking or a supported USB Wi-Fi adapter if Ubuntu cannot see the internal adapter.
+
+The original HP v210w stopped appearing as a disk. A physical write and boot of the current recovery image remain pending.
+The installed Ubuntu desktop and Hermes checks apply to the MSI's internal disk.
+
 ## Debian installation
 
 The [Debian 13.8 VM run](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48711883085) loaded the
