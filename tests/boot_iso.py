@@ -54,7 +54,7 @@ if sys.argv[4] == 'check-usb-writer':
     writer_path = '/opt/support-usb/Write-Recovery-USB.py'
     writer = runpy.run_path(writer_path)
     disks = json.loads(run('lsblk', '--json', '--nodeps', '--output', 'PATH,SERIAL,TRAN'))['blockdevices']
-    [target] = [entry['path'] for entry in disks if entry['serial'] == 'SUPPORT_USB_WRITE_FIXTURE'
+    [target] = [entry['path'] for entry in disks if entry['serial'] == 'SUPPORTUSBWRITE'
                 and entry['tran'] == 'usb']
     visible = writer['linux_usb_disks']
     assert list(visible()) == [target], visible()
@@ -181,7 +181,7 @@ def main():
             with target.open("xb") as output:
                 output.truncate(16 * 1024 * 1024)
             command += ["-drive", f"if=none,id=writer,format=raw,file={target}",
-                        "-device", "usb-storage,bus=xhci.0,drive=writer,serial=SUPPORT_USB_WRITE_FIXTURE"]
+                        "-device", "usb-storage,bus=xhci.0,drive=writer,serial=SUPPORTUSBWRITE"]
         if args.uefi or args.secure_boot:
             nvram = Path(directory) / "vars.fd"
             code_name = "OVMF_CODE_4M.secboot.fd" if args.secure_boot else "OVMF_CODE_4M.fd"
