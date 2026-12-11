@@ -68,32 +68,36 @@ WantedBy=graphical.target
 """
 
 
+def qmp_execute(monitor, command):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+        connection.settimeout(3)
+        connection.connect(str(monitor))
+        with connection.makefile("rwb") as stream:
+            if "QMP" not in json.loads(stream.readline()):
+                raise RuntimeError("Unexpected QMP greeting")
+            for operation in ({"execute": "qmp_capabilities"}, command):
+                stream.write(json.dumps(operation).encode() + b"\n")
+                stream.flush()
+                while response := stream.readline():
+                    result = json.loads(response)
+                    if "error" in result:
+                        raise RuntimeError(f"QMP {operation['execute']} failed: {result['error']}")
+                    if "return" in result:
+                        break
+                else:
+                    if operation["execute"] != "quit":
+                        raise RuntimeError("QMP closed before replying")
+
+
 def capture_screen(monitor, path):
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-            connection.settimeout(3)
-            connection.connect(str(monitor))
-            with connection.makefile("rwb") as stream:
-                if "QMP" not in json.loads(stream.readline()):
-                    return
-                commands = [
-                    {"execute": "qmp_capabilities"},
-                    {"execute": "screendump", "arguments": {"filename": str(path.resolve()), "format": "png"}},
-                ]
-                for command in commands:
-                    stream.write(json.dumps(command).encode() + b"\n")
-                    stream.flush()
-                    while response := stream.readline():
-                        result = json.loads(response)
-                        if "error" in result:
-                            return
-                        if "return" in result:
-                            break
-    except (OSError, ValueError):
+        qmp_execute(monitor, {"execute": "screendump",
+                              "arguments": {"filename": str(path.resolve()), "format": "png"}})
+    except (OSError, ValueError, RuntimeError):
         print("Could not capture the guest display.", file=sys.stderr)
 
 
-def run_vm(command, log, timeout, marker, *, monitor, expect_installer=False):
+def run_vm(command, log, timeout, marker, *, monitor, expect_installer=False, stop_when=None):
     try:
         print(f"Starting {log.stem} with a {timeout}s limit", flush=True)
         deadline = time.monotonic() + timeout
@@ -105,13 +109,21 @@ def run_vm(command, log, timeout, marker, *, monitor, expect_installer=False):
                         guest.wait(timeout=min(30, max(0.1, deadline - time.monotonic())))
                     except subprocess.TimeoutExpired:
                         print(f"{log.stem}: VM running, {log.stat().st_size} serial bytes captured", flush=True)
-                        if expect_installer:
+                        if expect_installer or stop_when:
                             serial = log.read_bytes()
-                            if b"SUPPORT_USB_INSTALL_ERROR" in serial:
-                                raise RuntimeError("Ubuntu reported an installer error.")
-                            if time.monotonic() >= stage_deadline and b"SUPPORT_USB_DISK_CHECK_STARTED" not in serial:
-                                seed = b"SUPPORT_USB_SEED_LOADED" in serial
-                                raise RuntimeError(f"Ubuntu did not start disk verification. NoCloud seed loaded: {seed}")
+                            if expect_installer:
+                                if b"SUPPORT_USB_INSTALL_ERROR" in serial:
+                                    raise RuntimeError("The guest reported an installer error.")
+                                if time.monotonic() >= stage_deadline and b"SUPPORT_USB_DISK_CHECK_STARTED" not in serial:
+                                    seed = b"SUPPORT_USB_SEED_LOADED" in serial
+                                    raise RuntimeError(f"The guest did not start disk verification. NoCloud seed loaded: {seed}")
+                            if stop_when and stop_when(serial) and guest.poll() is None:
+                                print("The installer completed and unmounted its target. Stopping the VM through QMP.",
+                                      flush=True)
+                                try:
+                                    qmp_execute(monitor, {"execute": "quit"})
+                                except (OSError, ValueError, RuntimeError) as error:
+                                    print(f"Could not stop the VM through QMP: {error}", file=sys.stderr)
                         continue
                     if guest.returncode:
                         raise subprocess.CalledProcessError(guest.returncode, command)
