@@ -37,7 +37,12 @@ Endpoint=192.0.2.2:51820
 PROFILE
 echo 'WireGuard peer ready in the isolated namespace.'
 initial_route=$(ip route show default)
-/usr/bin/python3 usb/Private-Network.py join "$profile_dir/target.conf"
+if ! /usr/bin/python3 usb/Private-Network.py join "$profile_dir/target.conf"; then
+    nmcli -f NAME,TYPE,DEVICE connection show
+    nmcli --wait 6 connection up id support-wg || true
+    journalctl -u NetworkManager.service -n 45 --no-pager
+    exit 1
+fi
 test "$(nmcli -g connection.autoconnect connection show support-wg)" = yes
 ping -q -c 2 -W 3 10.253.0.1
 test "$(ip route show default)" = "$initial_route"
