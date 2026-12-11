@@ -15,7 +15,7 @@ import time
 OVMF_DIR = Path("/usr/share/OVMF")
 
 GUEST_CHECK = r'''
-import json, pathlib, subprocess, sys, time
+import json, pathlib, re, subprocess, sys, time
 sys.path.insert(0, '/opt/support-usb')
 from support_usb import transport
 def run(*args):
@@ -35,6 +35,17 @@ if sys.argv[3] == 'secure-boot':
     # efivarfs starts each file with four attribute bytes, followed by the value.
     assert (efivars / ('SecureBoot-' + efi_global)).read_bytes()[4:] == b'\x01', 'Secure Boot is disabled'
     assert (efivars / ('SetupMode-' + efi_global)).read_bytes()[4:] == b'\x00', 'UEFI is in setup mode'
+boot_check = ['runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Boot-Check.py']
+boot_report = pathlib.Path('/tmp/support-usb-shareable-boot.txt')
+run(*boot_check, '--save', str(boot_report))
+saved_boot = boot_report.read_text()
+expected_mode = 'Legacy BIOS' if sys.argv[3] == 'bios' else 'UEFI'
+assert f'Boot mode: {expected_mode}' in saved_boot, saved_boot
+assert 'Live recovery medium: ISO 9660' in saved_boot, saved_boot
+media_kind = r"Drive \d+: USB" if sys.argv[1] == "usb" else r"Optical drive \d+:"
+assert re.search(rf"^{media_kind}[^\n]* · read-only$", saved_boot, re.MULTILINE), saved_boot
+assert '/dev/' not in saved_boot and '/run/live/' not in saved_boot, saved_boot
+assert boot_report.stat().st_mode & 0o777 == 0o600
 if sys.argv[2] == 'check-network-report':
     output = run('runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Network-Check.py',
                  '--controller', '127.0.0.1')
@@ -251,8 +262,11 @@ def main():
                 writer_check = "check-usb-writer" if args.check_usb_writer else "skip-usb-writer"
                 firmware = "secure-boot" if args.secure_boot else "uefi" if args.uefi else "bios"
                 send("printf %s " + payload + " | base64 -d > /tmp/support-boot-check.py"
-                     f" && sudo python3 /tmp/support-boot-check.py {args.media} {network_check} {firmware} {writer_check}")
-                wait_for(rb"SUPPORT_USB_BOOT_OK", 240)
+                     f" && sudo python3 /tmp/support-boot-check.py {args.media} {network_check} {firmware} {writer_check}"
+                     " || printf '\\nSUPPORT_USB_BOOT_CHECK_%s\\n' FAILED")
+                outcome = wait_for(rb"[\r\n]SUPPORT_USB_BOOT_(?:OK|CHECK_FAILED)[\r\n]", 240)
+                if b"CHECK_FAILED" in outcome:
+                    raise RuntimeError(f"Guest validation failed. See {args.log}")
                 print(f"PASS {firmware.upper()} {args.media} live boot, XFCE, networking, diagnostics, and session stop")
             finally:
                 guest.terminate()

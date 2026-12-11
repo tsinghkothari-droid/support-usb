@@ -25,6 +25,11 @@ Use this temporary environment only for an attended support session. Do not use 
 
 ## Setup and recovery
 
+- Use `usb/Download-Recovery.py` from the source checkout to resume an interrupted ISO download and verify it before writing.
+- Open **Check boot and storage** for an offline report of firmware, Secure Boot, detected storage, EFI partitions, and encryption containers.
+- Paste a Windows or Linux connection card into the owner console to fill in pairing details.
+  Read the target's SSH host key and compare the fingerprint before pairing.
+
 - On the recovery desktop, open **Check network** for connection status and driver details. Choose
   **Save shareable report** to export the summary and hardware IDs without network addresses or device names.
 - On Windows, an administrator can open `Setup-Windows-OpenSSH.cmd` to configure key-only access from the controller on a Private network.
@@ -34,12 +39,12 @@ Use this temporary environment only for an attended support session. Do not use 
   **Hermes Setup**, where you can check progress, retry, and connect a model account when the gateway is ready.
   Use `--backup-wifi` to save additional approved Wi-Fi networks.
 - For an eligible paired Ubuntu computer, choose **Hermes** in the owner console to check the gateway and AC power.
-  To open its web interface, run `python -m support_usb hermes-web DEVICE_ID` on the controller.
-  Open the local URL printed by the command.
+  Choose **Open Hermes** to open its web interface through the paired SSH connection.
 - For computers on the same private VPN, pair with the target's VPN address. To join an owner-managed WireGuard network
   from Linux, import its profile with `Private-Network.py`. Compare the target's SSH fingerprint when pairing.
 
 The Fedora 44 Workstation recipe uses the official Everything network installer and wired networking. The release tests verify graphical login on the selected disk and confirm that a wrong machine record leaves both virtual disks unchanged.
+The Debian 13 seed uses wired networking. The XFCE VM test checks the installed desktop and verifies that the spare disk stays unchanged.
 This preview provides terminal diagnostics and repairs over SSH.
 The owner can also open an RDP tunnel to a paired SSH target that already runs an RDP server.
 Set up your VPN separately for access across networks.

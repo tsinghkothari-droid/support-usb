@@ -66,7 +66,7 @@ PACKAGES
 fi
 cp -R "$source_dir/usb/." config/includes.chroot/opt/support-usb/
 cp -R "$source_dir/provision/hermes" config/includes.chroot/opt/support-usb/hermes
-for file in __init__.py transport.py process.py diagnostics.py guard.py; do
+for file in __init__.py transport.py process.py diagnostics.py guard.py recovery_report.py; do
     cp "$source_dir/support_usb/$file" config/includes.chroot/opt/support-usb/support_usb/
 done
 chmod 755 config/includes.chroot/opt/support-usb/Start-Linux.sh config/includes.chroot/opt/support-usb/Stop-Linux.sh
@@ -100,6 +100,15 @@ Exec=python3 /opt/support-usb/Network-Check.py --desktop
 Icon=network-wireless
 Terminal=false
 Categories=System;Network;
+DESKTOP
+cat >config/includes.chroot/usr/share/applications/support-usb-boot.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Check boot and storage
+Exec=python3 /opt/support-usb/Boot-Check.py --desktop
+Icon=drive-harddisk
+Terminal=false
+Categories=System;
 DESKTOP
 cp config/includes.chroot/usr/share/applications/support-usb*.desktop config/includes.chroot/etc/skel/Desktop/
 chmod 755 config/includes.chroot/etc/skel/Desktop/*.desktop

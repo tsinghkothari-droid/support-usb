@@ -13,7 +13,7 @@ def main():
     args = parser.parse_args()
     names = subprocess.check_output(["git", "ls-files", "usb", "provision/hermes"], text=True).splitlines()
     names += ["live/build.sh", "live/live-media-retry.hook.chroot"] + ["support_usb/" + name for name in
-                                 ("__init__.py", "transport.py", "process.py", "diagnostics.py", "guard.py")]
+                                 ("__init__.py", "transport.py", "process.py", "diagnostics.py", "guard.py", "recovery_report.py")]
     inputs = {name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in names}
     if args.check:
         previous = json.loads(args.manifest.read_text())

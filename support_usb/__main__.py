@@ -61,7 +61,7 @@ def main():
         shutil.copytree(source.parent / "provision" / "hermes", destination / "hermes")
         package = destination / "support_usb"
         package.mkdir()
-        for name in ("__init__.py", "transport.py", "process.py", "guard.py", "diagnostics.py"):
+        for name in ("__init__.py", "transport.py", "process.py", "guard.py", "diagnostics.py", "recovery_report.py"):
             shutil.copy2(Path(__file__).with_name(name), package / name)
         (destination/"controller.pub").write_text(store.ensure_identity()+"\n")
         if args.controller_ip:
