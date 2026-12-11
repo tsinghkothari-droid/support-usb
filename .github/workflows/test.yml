@@ -19,6 +19,20 @@ jobs:
       - name: Test controller key add and removal
         shell: powershell
         run: .\tests\test-windows-key.ps1
+      - name: Test Windows recovery disk eligibility and native API definitions
+        shell: powershell
+        run: .\tests\test-windows-recovery-writer.ps1
+  windows-recovery-writer:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify a raw write to a disposable Windows disk
+        shell: powershell
+        run: .\tests\integration_windows_usb_writer.ps1
   windows-ssh-integration:
     runs-on: windows-2025
     timeout-minutes: 8
