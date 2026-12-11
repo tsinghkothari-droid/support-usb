@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hermes Setup
+Comment=Check setup progress, retry installation, or connect a model account
+Exec=/usr/bin/python3 /usr/local/bin/support-usb-hermes-desktop setup
+Icon=preferences-system
+Terminal=true
+Categories=Utility;

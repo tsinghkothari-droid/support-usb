@@ -35,6 +35,10 @@ test "$(lsblk -dn -o SERIAL "/dev/$disk")" = SUPPORT_USB_TARGET
 systemctl is-active --quiet display-manager.service
 systemctl is-enabled --quiet support-usb-hermes-bootstrap.timer
 test -s /usr/local/lib/support-usb-hermes/install.sh
+test -r /usr/local/share/applications/support-usb-hermes-setup.desktop
+test -s /usr/local/bin/support-usb-hermes-desktop
+status=$(/usr/bin/python3 /usr/local/bin/support-usb-hermes-desktop status) || test "$?" -eq 1
+echo "$status" | grep -Eq '^(Setup is waiting to start|Setup is running|Setup stopped|The Hermes service is|Hermes is running)'
 systemctl is-enabled --quiet support-usb-ssh.timer
 grep -qx 'AuthenticationMethods publickey' /etc/ssh/sshd_config.d/00-support-usb.conf
 test "$(DCONF_PROFILE=gdm dconf read /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type)" = "'nothing'"

@@ -2,6 +2,7 @@
 """Open the installed Hermes workspace from the Ubuntu desktop."""
 
 import html
+from http.client import HTTPConnection, HTTPException
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +12,107 @@ from urllib.parse import urlsplit
 
 
 HERMES = ["/usr/bin/sudo", "/usr/local/bin/support-usb-hermes"]
+STATE = Path("/var/lib/support-usb-hermes")
+BOOTSTRAP = "support-usb-hermes-bootstrap.service"
+GATEWAY = "support-usb-hermes.service"
+SYSTEMCTL = "/usr/bin/systemctl"
+ZENITY = Path("/usr/bin/zenity")
+
+
+def service_state(unit):
+    try:
+        return subprocess.run([SYSTEMCTL, "is-active", unit], capture_output=True,
+                              text=True, timeout=3).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def setup_status():
+    gateway = service_state(GATEWAY)
+    if gateway == "active":
+        connection = HTTPConnection("127.0.0.1", 9120, timeout=2)
+        try:
+            connection.request("GET", "/api/status")
+            if connection.getresponse().status == 200:
+                return "ready", "Hermes is running. Connect your model account if you have not done so."
+        except (OSError, HTTPException):
+            pass
+        finally:
+            connection.close()
+        return "starting", "The Hermes service is running. Its web page is still unavailable."
+    if gateway == "activating":
+        return "starting", "The Hermes service is starting."
+    if (STATE / "first-boot-ready").is_file():
+        return "stopped", "Setup finished. The Hermes service is stopped or failed."
+    stage = "Install required Ubuntu packages"
+    if (STATE / "dependencies-ready").is_file():
+        stage = "Download and install Hermes"
+    if (STATE / "agent-ready").is_file():
+        stage = "Build the Hermes web interface"
+    if (STATE / "web-ready").is_file():
+        stage = "Start and verify the Hermes service"
+    bootstrap = service_state(BOOTSTRAP)
+    if bootstrap in {"activating", "active", "reloading"}:
+        return "working", f"Setup is running. Current step: {stage}."
+    if bootstrap == "failed":
+        return "retry", f"Setup stopped. Last step: {stage}. Check your network connection, then retry."
+    if bootstrap != "inactive":
+        return "unknown", "Setup could not read the Hermes service status."
+    return "retry", f"Setup is waiting to start. Next step: {stage}. Check your network connection."
+
+
+def run_setup_action(action, status):
+    if action == "Retry setup" and status == "retry":
+        subprocess.run(["/usr/bin/sudo", SYSTEMCTL, "start", "--no-block", BOOTSTRAP], check=True)
+        print("Retry requested. Open Hermes Setup again to check progress.")
+    elif action == "Start Hermes" and status == "stopped":
+        subprocess.run(["/usr/bin/sudo", SYSTEMCTL, "start", GATEWAY], check=True)
+    elif action == "Connect model account" and status == "ready":
+        subprocess.run([*HERMES, "model"], check=True)
+        subprocess.run(["/usr/bin/sudo", SYSTEMCTL, "restart", GATEWAY], check=True)
+    elif action == "Open Hermes" and status == "ready":
+        open_browser()
+
+
+def setup_menu():
+    actions = {
+        "retry": ["Retry setup"],
+        "stopped": ["Start Hermes"],
+        "ready": ["Open Hermes", "Connect model account"],
+    }
+    while True:
+        status, message = setup_status()
+        choices = ["Refresh", *actions.get(status, []), "Close"]
+        if ZENITY.is_file() and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            dialog = subprocess.run(
+                [str(ZENITY), "--list", "--title=Hermes Setup", "--width=480", "--height=325",
+                 "--text=" + message, "--column=Action", *choices], capture_output=True, text=True
+            )
+            if dialog.returncode == 1:
+                return
+            choice = dialog.stdout.strip()
+        else:
+            choice = ""
+        if choice not in choices:
+            print(message)
+            for number, item in enumerate(choices, 1):
+                print(f"{number}. {item}")
+            try:
+                selection = int(input("Select an action: "))
+            except (EOFError, ValueError):
+                return
+            if not 1 <= selection <= len(choices):
+                return
+            choice = choices[selection - 1]
+        if choice == "Close":
+            return
+        if choice != "Refresh":
+            try:
+                run_setup_action(choice, status)
+            except (OSError, ValueError, subprocess.CalledProcessError):
+                print("That action failed. Check the terminal message and try again.")
+                continue
+            return
 
 
 def open_handoff(output):
@@ -49,12 +151,18 @@ def open_browser():
 
 def main():
     try:
-        if sys.argv[1:] == ["web"]:
+        if sys.argv[1:] == ["status"]:
+            status, message = setup_status()
+            print(message)
+            return 0 if status == "ready" else 1
+        if sys.argv[1:] == ["setup"]:
+            setup_menu()
+        elif sys.argv[1:] == ["web"]:
             open_browser()
         elif sys.argv[1:] == ["terminal"]:
             subprocess.run([*HERMES, "--tui"], check=True)
         else:
-            raise ValueError("Choose web or terminal.")
+            raise ValueError("Choose setup, status, web, or terminal.")
         return 0
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError):
         print("Could not open Hermes. Check that setup has finished and the gateway is running.")

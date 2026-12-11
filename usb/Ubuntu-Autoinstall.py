@@ -186,11 +186,15 @@ def hermes_stage():
     source = Path(__file__).with_name("hermes")
     if not source.is_dir():
         source = Path(__file__).resolve().parents[1] / "provision" / "hermes"
-    checkout = ("install.sh", "support-usb-hermes", "support-usb-hermes.service", "support-usb-hermes-desktop",
+    launcher = "support-usb-hermes-desktop"
+    setup = "support-usb-hermes-setup.desktop"
+    checkout = ("install.sh", "support-usb-hermes", "support-usb-hermes.service", launcher, setup,
                 "support-usb-hermes-web.desktop", "support-usb-hermes-terminal.desktop")
     units = ("support-usb-hermes-bootstrap.service", "support-usb-hermes-bootstrap.timer")
     files = {f"usr/local/lib/support-usb-hermes/{name}": (source / name).read_text() for name in checkout}
     files.update({f"etc/systemd/system/{name}": (source / name).read_text() for name in units})
+    files[f"usr/local/bin/{launcher}"] = files[f"usr/local/lib/support-usb-hermes/{launcher}"]
+    files[f"usr/local/share/applications/{setup}"] = files[f"usr/local/lib/support-usb-hermes/{setup}"]
     return [
         ["python3", "-c", STAGE_FILES, "/target", json.dumps(files)],
         ["systemctl", "--root=/target", "enable", "support-usb-hermes-bootstrap.timer"],
