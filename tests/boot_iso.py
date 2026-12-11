@@ -48,6 +48,44 @@ if sys.argv[1] == 'usb':
     assert len(media) == 1, media
     ancestry = run('lsblk', '--inverse', '--noheadings', '--output', 'TRAN', media[0].strip())
     assert 'usb' in ancestry.split(), ancestry
+if sys.argv[4] == 'check-usb-writer':
+    from hashlib import sha256
+    import runpy
+    writer_path = '/opt/support-usb/Write-Recovery-USB.py'
+    writer = runpy.run_path(writer_path)
+    disks = json.loads(run('lsblk', '--json', '--nodeps', '--output', 'PATH,SERIAL,TRAN'))['blockdevices']
+    [target] = [entry['path'] for entry in disks if entry['serial'] == 'SUPPORTUSBWRITE'
+                and entry['tran'] == 'usb']
+    visible = writer['linux_usb_disks']
+    assert list(visible()) == [target], visible()
+    run('mkfs.ext4', '-F', target)
+    mountpoint = '/mnt/support-usb-writer-fixture'
+    pathlib.Path(mountpoint).mkdir()
+    run('mount', target, mountpoint)
+    try:
+        assert not visible(), visible()
+    finally:
+        run('umount', mountpoint)
+    disk_size, block_size = visible()[target][1:3]
+    with open(target, 'r+b', buffering=0) as output:
+        output.seek(disk_size - block_size)
+        output.write(b'EFI PART'.ljust(block_size, b'\xff'))
+    image = pathlib.Path('/tmp/usb-writer-fixture.iso')
+    fixture = bytearray(b'F' * 65536)
+    fixture[16 * 2048:16 * 2048 + 7] = b'\x01CD001\x01'
+    image.write_bytes(fixture)
+    image.with_name('SHA256SUMS').write_text(f'{sha256(fixture).hexdigest()}  {image.name}\n')
+    result = subprocess.run(
+        ['python3', writer_path, str(image)], input=f'{target}\nERASE {target}\n',
+        text=True, capture_output=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'passed read-back verification' in result.stdout, result.stdout
+    with open(target, 'rb', buffering=0) as written:
+        assert written.read(len(fixture)) == fixture
+        written.seek(disk_size - block_size)
+        assert written.read(block_size) == bytes(block_size)
+    print('PASS Linux writer excludes mounted disks and verifies its USB write', flush=True)
 key = pathlib.Path('/tmp/boot-test-controller')
 run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key))
 if sys.argv[2] == 'check-network-report':
@@ -107,11 +145,14 @@ def main():
     parser.add_argument("--uefi-vars", type=Path)
     parser.add_argument("--media", choices=("cdrom", "usb"), default="cdrom")
     parser.add_argument("--check-network-report", action="store_true")
+    parser.add_argument("--check-usb-writer", action="store_true")
     parser.add_argument("--late-usb", action="store_true", help="Connect the USB after local media scanning starts")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args()
     if args.late_usb and (args.media != "usb" or args.uefi or args.secure_boot):
         parser.error("--late-usb requires USB media and the direct-kernel boot test")
+    if args.check_usb_writer and args.media != "usb":
+        parser.error("--check-usb-writer requires USB media")
     with tempfile.TemporaryDirectory(prefix="support-usb-boot-") as directory:
         image = args.iso.resolve(strict=True)
         command = ["qemu-system-x86_64", "-accel", "tcg,thread=multi", "-m", "3072", "-smp", "2",
@@ -135,6 +176,12 @@ def main():
                 command += ["-device", "usb-storage,bus=xhci.0,drive=live,removable=on,bootindex=1"]
         else:
             command += ["-cdrom", str(image), "-boot", "d"]
+        if args.check_usb_writer:
+            target = Path(directory) / "writer-usb.img"
+            with target.open("xb") as output:
+                output.truncate(16 * 1024 * 1024)
+            command += ["-drive", f"if=none,id=writer,format=raw,file={target}",
+                        "-device", "usb-storage,bus=xhci.0,drive=writer,serial=SUPPORTUSBWRITE"]
         if args.uefi or args.secure_boot:
             nvram = Path(directory) / "vars.fd"
             code_name = "OVMF_CODE_4M.secboot.fd" if args.secure_boot else "OVMF_CODE_4M.fd"
@@ -193,9 +240,10 @@ def main():
                         wait_for(rb"support@support-usb[^\n]*\$", 60)
                 payload = base64.b64encode(GUEST_CHECK.encode()).decode()
                 network_check = "check-network-report" if args.check_network_report else "skip-network-report"
+                writer_check = "check-usb-writer" if args.check_usb_writer else "skip-usb-writer"
                 firmware = "secure-boot" if args.secure_boot else "uefi" if args.uefi else "bios"
                 send("printf %s " + payload + " | base64 -d > /tmp/support-boot-check.py"
-                     f" && sudo python3 /tmp/support-boot-check.py {args.media} {network_check} {firmware}")
+                     f" && sudo python3 /tmp/support-boot-check.py {args.media} {network_check} {firmware} {writer_check}")
                 wait_for(rb"SUPPORT_USB_BOOT_OK", 240)
                 print(f"PASS {firmware.upper()} {args.media} live boot, XFCE, networking, diagnostics, and session stop")
             finally:

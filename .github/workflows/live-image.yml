@@ -91,7 +91,7 @@ jobs:
           - case: late-usb
             flags: --media usb --late-usb
           - case: uefi-usb
-            flags: --uefi --media usb --check-network-report
+            flags: --uefi --media usb --check-network-report --check-usb-writer
           - case: secure-usb
             flags: --secure-boot --media usb
     steps:
