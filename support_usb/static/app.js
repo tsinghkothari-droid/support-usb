@@ -1,7 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 let token = sessionStorage.getItem("support-usb-token") || "";
-let selected = null, snapshot = { devices: [], jobs: [], catalog: [], audit: [] }, scanned = null;
+let selected = null, snapshot = { devices: [], jobs: [], catalog: [], audit: [], hermes: {} }, scanned = null;
+const pendingHermes = new Set();
 const fragment = new URLSearchParams(location.hash.slice(1));
 if (fragment.has("token")) { token = fragment.get("token"); sessionStorage.setItem("support-usb-token", token); history.replaceState(null, "", location.pathname); }
 function element(tag, text, className) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (className) e.className = className; return e; }
@@ -33,6 +34,17 @@ function render() {
   $("connection-label").textContent = device?.active ? "Paired · key pinned" : "No active session";
   $("work-title").textContent = device?.label || "Ready when you are";
   $("session-detail").textContent = device ? (device.active ? (device.mode === "delegated" ? "Timed AI control enabled" : device.mode === "assisted" ? "Approved repairs enabled" : "Diagnostics only") + " · expires " + new Date(device.expires * 1000).toLocaleTimeString() : "This session has ended. Pair again to restore access.") : "Pair a computer to run diagnostics and request repairs.";
+  const hermesEligible = device?.active && device.platform === "linux" &&
+    device.transport === "ssh" && device.mode !== "diagnostics";
+  const hermesUrl = hermesEligible && snapshot.hermes[device.id];
+  $("open-hermes").hidden = !hermesEligible || Boolean(hermesUrl);
+  $("open-hermes").disabled = pendingHermes.has(selected);
+  $("open-hermes").textContent = pendingHermes.has(selected) ? "Connecting…" : "Open Hermes";
+  $("hermes-link").hidden = !hermesUrl;
+  if (hermesUrl) $("hermes-link").href = hermesUrl;
+  else $("hermes-link").removeAttribute("href");
+  $("close-hermes").hidden = !hermesUrl;
+  $("close-hermes").disabled = pendingHermes.has(selected);
   $("revoke").disabled = !device?.active;
   $("reconnect-open").disabled = !device?.active;
   $("command").disabled = $("propose").disabled = !device?.active || device.mode === "diagnostics";
@@ -136,6 +148,23 @@ $("pair-form").elements.platform.onchange = e => { if (e.target.value === "windo
 $("scan").onclick = async () => { const f = $("pair-form").elements; $("scan").disabled = true; $("pair-error").textContent = ""; try { scanned = await api("scan", {host:f.host.value, port:Number(f.port.value)}); $("scan-result").textContent = scanned.fingerprint + "\nCompare with the target. A scan alone does not verify identity."; } catch (e) { $("pair-error").textContent = e.message; } finally { $("scan").disabled = false; } };
 $("pair-form").onsubmit = async e => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.target)); data.port = Number(data.port); data.minutes = Number(data.minutes); if (!scanned || scanned.host !== data.host || scanned.port !== data.port) { $("pair-error").textContent = "Read the host key for this address and port first."; return; } data.host_key = scanned.host_key; try { const d = await api("devices", data); selected = d.id; $("pair-dialog").close(); await refresh(); message("Paired " + d.label + ". Run a diagnostic to check the connection."); } catch (e) { $("pair-error").textContent = e.message; } };
 $("copy-key").onclick = async () => { try { await navigator.clipboard.writeText($("controller-key").textContent); message("Public key copied."); } catch { message("Select and copy the public key shown above."); } };
+async function changeHermes(close) {
+  const target = selected;
+  pendingHermes.add(target);
+  render();
+  try {
+    await api("devices/" + target + "/hermes" + (close ? "/close" : ""), {});
+    await refresh();
+    if (!close && selected === target && !$("hermes-link").hidden) $("hermes-link").focus();
+  } catch (error) {
+    message(error.message, true);
+  } finally {
+    pendingHermes.delete(target);
+    render();
+  }
+}
+$("open-hermes").onclick = () => changeHermes(false);
+$("close-hermes").onclick = () => changeHermes(true);
 $("revoke").onclick = async () => { try { await api("devices/" + selected + "/revoke", {}); await refresh(); message("Access revoked in this console. Running commands may finish. Stop the target session to close its SSH listener."); } catch (e) { message(e.message, true); } };
 document.querySelectorAll("[data-diagnostic]").forEach(button => button.onclick = async () => { const target = selected; button.disabled = true; $("output-title").textContent = button.textContent; $("output").textContent = "Connecting to the selected computer…"; try { const result = await api("devices/" + target + "/diagnose/" + button.dataset.diagnostic, {}); if (selected === target) $("output").textContent = formatResult(result); await refresh(); } catch (e) { $("output").textContent = e.message; message(e.message, true); } finally { render(); } });
 $("command-form").onsubmit = async e => { e.preventDefault(); try { await api("devices/" + selected + "/commands", {command:$("command").value}); $("command").value = ""; await refresh(); message("Request created. Review the target and exact command before approving."); } catch (e) { message(e.message, true); } };

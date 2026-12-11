@@ -36,6 +36,49 @@ def packet(**data):
     return "support-usb:" + base64.b64encode(json.dumps(data).encode()).decode()
 
 
+class HermesConsoleTests(unittest.TestCase):
+    def test_owner_can_open_close_and_revoke_a_tunnel(self):
+        def run_tunnel(store, identifier, port, route, *, on_ready, stop, expected_device):
+            self.assertEqual(route, "hermes-web")
+            self.assertEqual(store.device(identifier), expected_device)
+            on_ready()
+            self.assertTrue(stop.wait(10))
+
+        def confirm_gateway(tunnel):
+            tunnel.started.set()
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory)
+            store.identity.touch()
+            target = store.pair(pair_data(transport="ssh"))
+            read_only = store.pair(pair_data(transport="ssh", mode="diagnostics"))
+            endpoint = f"/api/devices/{target['id']}/hermes"
+            with (patch("support_usb.desktop.open_tunnel", side_effect=run_tunnel) as launch,
+                  patch("support_usb.desktop.HermesTunnel.confirm_gateway", confirm_gateway),
+                  TestClient(create_app(store), base_url="http://127.0.0.1") as client):
+                self.assertEqual(client.post(endpoint).status_code, 403)
+                client.headers["Authorization"] = "Bearer " + store.token
+                self.assertEqual(client.post(f"/api/devices/{read_only['id']}/hermes").status_code, 403)
+                opened = client.post(endpoint)
+                self.assertEqual(opened.status_code, 200)
+                url = opened.json()["url"]
+                self.assertTrue(url.startswith("http://127.0.0.1:"))
+                self.assertEqual(client.post(endpoint).json()["url"], url)
+                self.assertEqual(launch.call_count, 1)
+                self.assertEqual(client.get("/api/overview").json()["hermes"], {target["id"]: url})
+                self.assertEqual(client.post(endpoint + "/close").status_code, 200)
+                self.assertEqual(client.get("/api/overview").json()["hermes"], {})
+                self.assertEqual(client.post(endpoint).status_code, 200)
+                self.assertEqual(client.post(f"/api/devices/{target['id']}/revoke").status_code, 200)
+                self.assertEqual(client.get("/api/overview").json()["hermes"], {})
+                self.assertEqual(client.post(endpoint).status_code, 403)
+                fresh = store.pair(pair_data(transport="ssh"))
+                self.assertEqual(client.post(f"/api/devices/{fresh['id']}/hermes").status_code, 200)
+                shutdown = launch.call_args.kwargs["stop"]
+                self.assertFalse(shutdown.is_set())
+            self.assertTrue(shutdown.is_set())
+
+
 class StoreTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

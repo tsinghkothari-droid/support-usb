@@ -39,7 +39,11 @@ Keep its sign-in link private. The listener uses `127.0.0.1:9120`.
 
 To open Hermes from another computer, pair Ubuntu in Support USB using **Existing SSH server** and repair access.
 The target's SSH server must allow forwarding to `127.0.0.1:9120`.
-On the controller, list eligible computers and run the second command with the paired ID.
+Select the paired Ubuntu computer in the owner console and choose **Open Hermes**.
+When the connection is ready, choose **Open Hermes tab** and sign in with your Hermes credentials.
+Choose **Close Hermes tunnel** when you finish. Revocation, expiry, or controller shutdown also closes it.
+
+From a terminal on the controller, list eligible computers and run the second command with the paired ID.
 
 ```sh
 uv run python -m support_usb hermes-web
