@@ -20,7 +20,8 @@ The profile contains a private key. Keep it on media that you control.
 The profile uses one interface and one peer. Set `Address` and each `AllowedIPs` entry to a host address with
 `/32` for IPv4 or `/128` for IPv6. Include a UDP `Endpoint` with a host and port. A preshared key
 and keepalive interval are optional. NetworkManager shows the connection as **support-wg** and can reconnect it
-after boot on an installed host. A route can exist before the peer answers. Verify the SSH connection before relying on it.
+after boot on an installed host. If NetworkManager reports a policy block, ask the system administrator
+to allow the **support-wg** interface. A route can exist before the peer answers. Verify the SSH connection before relying on it.
 
 When you finish, end the support session and remove the profile on the target.
 

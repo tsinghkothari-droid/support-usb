@@ -1,7 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 [[ ${SUPPORT_USB_DISPOSABLE_TEST:-} == 1 && -f /.dockerenv && $EUID == 0 ]] || exit 1
-systemctl start NetworkManager.service
+# Manage only the test tunnel. Docker owns the fixture's underlying network.
+install -d /etc/NetworkManager/conf.d
+cat > /etc/NetworkManager/conf.d/90-support-usb-fixture.conf <<'NM'
+[keyfile]
+unmanaged-devices=*,except:interface-name:support-wg
+NM
+systemctl restart NetworkManager.service
 ip netns add support-peer
 ip link add support-uplink type veth peer name peer-uplink
 nmcli device set support-uplink managed no

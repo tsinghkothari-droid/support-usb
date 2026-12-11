@@ -122,7 +122,10 @@ def join(profile):
         raise ValueError("NetworkManager did not return the imported support profile.")
     STATE.mkdir(mode=0o700, exist_ok=True)
     (STATE / "uuid").write_text(identity + "\n", encoding="ascii")
-    if nmcli("--wait", "25", "connection", "up", "uuid", identity).returncode:
+    activation = nmcli("--wait", "25", "connection", "up", "uuid", identity)
+    if activation.returncode:
+        if "unmanaged" in activation.stderr:
+            raise ValueError(f"The profile is saved. NetworkManager policy blocks {PROFILE} from starting.")
         raise ValueError(f"The profile is saved. Connect to a network, then start {PROFILE} in NetworkManager.")
     print(f"{PROFILE} is active. Check the route to your paired controller and verify the SSH host fingerprint.")
 
