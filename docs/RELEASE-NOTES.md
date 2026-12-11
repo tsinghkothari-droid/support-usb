@@ -13,26 +13,31 @@ gh attestation verify SHA256SUMS --repo tsinghkothari-droid/support-usb \
 
 The image passed QEMU BIOS and UEFI boot checks with CD and USB storage, including UEFI Secure Boot from USB.
 The suite also tests a USB that becomes visible late in boot and checks the network report after reaching XFCE.
-Physical Secure Boot and Wi-Fi verification are still pending.
+Physical USB write, Secure Boot, and Wi-Fi tests remain pending for this image.
 Some included hardware firmware is not open source. See the package manifest and distribution licenses.
 
-Follow README.md and docs/LIVE-IMAGE.md. Prepare a separate USB using your chosen image writer or Ventoy.
+Follow README.md and docs/LIVE-IMAGE.md. The source archive includes recovery USB writers for macOS, Linux, and Windows.
+The writers require disk confirmation and verify the written bytes. The Linux and Windows writers passed tests on
+disposable virtual disks.
 The image does not start remote access automatically. Connect the network, choose Start support session, and authorize the controller.
 The live account is `support` with the standard live password `live`. The normal SSH server is masked.
 Use this temporary environment only for an attended support session. Do not use it as a permanently installed server.
 
 ## Setup and recovery
 
-- On the recovery desktop, open **Check network** to inspect Wi-Fi, network addresses, and routes. The terminal command
-  `python3 /opt/support-usb/Network-Check.py --controller IP` checks the local route to your controller.
-- On Windows, configure OpenSSH and restrict its firewall rule. Then open `Configure-Windows-Key.cmd` from the exported
-  folder while signed in to a standard local account. Open `Show-Windows-Connection.cmd` to compare the host fingerprint.
+- On the recovery desktop, open **Check network** for connection status and driver details. Choose
+  **Save shareable report** to export the summary and hardware IDs without network addresses or device names.
+- On Windows, an administrator can open `Setup-Windows-OpenSSH.cmd` to configure key-only access from the controller on a Private network.
+  Open `Configure-Windows-Key.cmd` as the standard support user. Compare the fingerprint in `Show-Windows-Connection.cmd`.
 - Use the official Ubuntu Desktop 24.04 installer with the optional disk-verified seed. Add
   `--controller-public-key controller.pub` to install **Ubuntu Support Connection**. Add `--with-hermes` to install
   **Hermes Setup**, where you can check progress, retry, and connect a model account when the gateway is ready.
-- For an eligible paired Ubuntu computer, run `python -m support_usb hermes-web DEVICE_ID` on the controller.
+  Use `--backup-wifi` to save additional approved Wi-Fi networks.
+- For an eligible paired Ubuntu computer, choose **Hermes** in the owner console to check the gateway and AC power.
+  To open its web interface, run `python -m support_usb hermes-web DEVICE_ID` on the controller.
   Open the local URL printed by the command.
-- For computers on the same private VPN, pair with the target's VPN address. The saved SSH host key still identifies the target.
+- For computers on the same private VPN, pair with the target's VPN address. To join an owner-managed WireGuard network
+  from Linux, import its profile with `Private-Network.py`. Compare the target's SSH fingerprint when pairing.
 
 The Fedora 44 Workstation recipe uses the official Everything network installer and wired networking. The release tests verify graphical login on the selected disk and confirm that a wrong machine record leaves both virtual disks unchanged.
 This preview provides terminal diagnostics and repairs over SSH.
