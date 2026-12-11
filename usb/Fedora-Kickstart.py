@@ -60,6 +60,7 @@ def kickstart(record, hostname, username, password_hash):
     guard = base64.b64encode(source).decode("ascii")
     return (
         "graphical\n"
+        "xconfig --startxonboot\n"
         "lang en_US.UTF-8\nkeyboard us\ntimezone Etc/UTC --utc\n"
         "url --metalink=\"https://mirrors.fedoraproject.org/metalink?repo=fedora-44&arch=x86_64\"\n"
         f"network --bootproto=dhcp --device=link --activate --hostname={hostname}\n"

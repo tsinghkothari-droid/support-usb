@@ -11,15 +11,16 @@ from textwrap import indent
 from install_ubuntu_vm import BOOT_UNIT, DISK_BYTES, DISK_GUID, MACHINE, PARTITION_GUID, ROOT, SERIAL, run_vm
 
 
-BOOT_CHECK = """#!/bin/sh
-set -eu
+BOOT_CHECK = """#!/bin/bash
+set -euxo pipefail
 . /etc/os-release
 test "$ID" = fedora
 test "$VERSION_ID" = 44
 test "$(hostname)" = support-fedora
 id supportowner >/dev/null
 test "$(findmnt -n -o FSTYPE /)" = ext4
-lsblk --inverse --noheadings --output SERIAL "$(findmnt -n -o SOURCE /)" | grep -Fxq SUPPORT_USB_TARGET
+lsblk --raw --inverse --noheadings --output SERIAL "$(findmnt -n -o SOURCE /)" | grep -Fx SUPPORT_USB_TARGET >/dev/null
+test "$(systemctl get-default)" = graphical.target
 systemctl is-active --quiet display-manager.service
 echo SUPPORT_USB_INSTALLED_BOOT_OK
 systemctl --no-block poweroff
@@ -175,11 +176,12 @@ def main():
             return
         run_vm(install, args.logs / "fedora-install.log", 2200, "SUPPORT_USB_INSTALL_COMPLETE",
                monitor=monitor, expect_installer=True)
+        subprocess.run(["qemu-img", "compare", str(blank), str(spare)], check=True)
+        print("PASS: Fedora left the spare disk unchanged during installation", flush=True)
         monitor.unlink(missing_ok=True)
         run_vm(qemu + ["-nic", "none"], args.logs / "fedora-first-boot.log", 350,
                "SUPPORT_USB_INSTALLED_BOOT_OK", monitor=monitor)
-        subprocess.run(["qemu-img", "compare", str(blank), str(spare)], check=True)
-        print("PASS: Fedora Workstation booted from the chosen disk and left the spare disk blank")
+        print("PASS: Fedora Workstation started its graphical login from the chosen disk")
 
 
 if __name__ == "__main__":
