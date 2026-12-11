@@ -125,12 +125,23 @@ jobs:
         working-directory: release-files
         run: sha256sum --check --strict SHA256SUMS
       - name: Attest the release files
+        id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             release-files/support-usb-amd64.iso
             release-files/support-usb-source.zip
             release-files/SHA256SUMS
+      - name: Verify attestations against the release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTESTATION_BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          for file in support-usb-amd64.iso support-usb-source.zip SHA256SUMS; do
+            gh attestation verify "release-files/$file" --bundle "$ATTESTATION_BUNDLE" \
+              --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/live-image.yml"
+          done
       - name: Publish tested development image
         env:
           GH_TOKEN: ${{ github.token }}
