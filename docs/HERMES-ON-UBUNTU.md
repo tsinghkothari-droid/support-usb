@@ -36,12 +36,17 @@ For the terminal interface, open **Hermes Terminal** in the same menu.
 Run `sudo support-usb-hermes webapp --no-open` and open the printed link in your browser.
 Keep its sign-in link private. The listener uses `127.0.0.1:9120`.
 
-To use the GUI from a second computer, create an SSH tunnel with your verified Ubuntu host and SSH account.
-Keep the terminal open while you use the link.
+To open Hermes from another computer, pair Ubuntu in Support USB using **Existing SSH server** and repair access.
+The target's SSH server must allow forwarding to `127.0.0.1:9120`.
+On the controller, list eligible computers and run the second command with the paired ID.
 
 ```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9120:127.0.0.1:9120 USER@HOST
+uv run python -m support_usb hermes-web
+uv run python -m support_usb hermes-web DEVICE_ID
 ```
+
+Open `http://127.0.0.1:19120` in your browser and use your Hermes sign-in.
+Keep the tunnel command running while you work. Press Ctrl+C or revoke the pair to close it.
 
 Inspect the Ubuntu service with `systemctl status support-usb-hermes.service`.
 Use `sudo systemctl disable --now support-usb-hermes.service` to stop it and turn off automatic startup.

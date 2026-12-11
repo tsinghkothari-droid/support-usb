@@ -8,7 +8,7 @@ import threading
 import webbrowser
 
 from .state import Store
-from .desktop import desktop_cli
+from .desktop import tunnel_cli
 from .transport import host_address
 
 
@@ -33,6 +33,9 @@ def main():
     desktop = commands.add_parser("desktop", help="List or open a paired computer's RDP tunnel")
     desktop.add_argument("device_id", nargs="?")
     desktop.add_argument("--local-port", type=int, default=13389)
+    hermes_web = commands.add_parser("hermes-web", help="List or open a paired Ubuntu computer's Hermes web app")
+    hermes_web.add_argument("device_id", nargs="?")
+    hermes_web.add_argument("--local-port", type=int, default=19120)
     export = commands.add_parser("export-usb", help="Create a support folder; never formats a drive")
     export.add_argument("destination")
     export.add_argument("--controller-ip", type=host_address, help="Prefill this IPv4 or IPv6 address on the target")
@@ -44,11 +47,11 @@ def main():
         print(store.token)
     elif args.action == "public-key":
         print(store.ensure_identity())
-    elif args.action == "desktop":
+    elif args.action in {"desktop", "hermes-web"}:
         try:
-            desktop_cli(store, args.device_id, args.local_port)
+            tunnel_cli(store, args.device_id, args.local_port, args.action)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-            parser.exit(1, f"Remote desktop stopped: {error}\n")
+            parser.exit(1, f"Support tunnel stopped: {error}\n")
     elif args.action == "export-usb":
         destination = Path(args.destination).expanduser()
         if destination.exists():
