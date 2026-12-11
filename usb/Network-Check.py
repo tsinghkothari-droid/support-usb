@@ -66,6 +66,13 @@ def output(results, title):
     return None
 
 
+def count_pci_devices_without_driver(pci):
+    # lspci starts each entry at a PCI address and indents its driver information.
+    devices = re.split(r"(?m)(?=^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7] )", pci)
+    return sum(bool(re.match(r"[0-9a-fA-F]{4}:", device)) and
+               not re.search(r"(?m)^\s*Kernel driver in use: ", device) for device in devices)
+
+
 def format_report(results, has_controller, *, shareable=False):
     route = results.get("Route to controller", {})
     route_found = None
@@ -76,10 +83,14 @@ def format_report(results, has_controller, *, shareable=False):
 
     notes = network_summary(output(results, "Network devices"), output(results, "Wireless radio switches"),
                             output(results, "IPv4 routes"), output(results, "IPv6 routes"), route_found)
+    pci = output(results, "PCI network devices and drivers") or ""
+    missing = count_pci_devices_without_driver(pci)
+    if missing:
+        label = "PCI network device has" if missing == 1 else "PCI network devices have"
+        notes.append(f"{missing} {label} no active driver. Check the driver or use another network adapter.")
     title = "Support USB shareable network check" if shareable else "Support USB network check"
     lines = [title, *notes]
     if shareable:
-        pci = output(results, "PCI network devices and drivers") or ""
         usb = output(results, "USB devices") or ""
         hardware = (
             ("PCI network device IDs", r"\[([0-9a-fA-F]{4}:[0-9a-fA-F]{4})\]", pci),

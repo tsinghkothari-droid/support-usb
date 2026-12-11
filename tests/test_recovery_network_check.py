@@ -59,6 +59,22 @@ class ShareableNetworkReportTests(unittest.TestCase):
         for value in ("wlp2s0", "192.168.", "22:33:44:55:66:77", "Secret USB label", "Private hostname"):
             self.assertNotIn(value, report)
 
+    def test_reports_unbound_internal_hardware_alongside_working_usb_wifi(self):
+        pci = (
+            "0000:00:14.3 Network controller [0280]: sample [8086:02f0]\n"
+            "    Kernel modules: iwlwifi\n"
+            "0000:00:17.0 Ethernet controller [0200]: sample [8086:1234]\n"
+            "    Kernel driver in use: e1000\n"
+        )
+        results = {
+            "Network devices": {"exit_code": 0, "stdout": "wlan1:wifi:connected"},
+            "PCI network devices and drivers": {"exit_code": 0, "stdout": pci},
+        }
+        report = REPORT["format_report"](results, False, shareable=True)
+        self.assertIn("Connected through Wi-Fi.", report)
+        self.assertIn("1 PCI network device has no active driver.", report)
+        self.assertIn("e1000", report)
+
     def test_save_uses_a_private_file_and_keeps_existing_files(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "test-report.txt"
