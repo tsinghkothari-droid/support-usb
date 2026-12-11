@@ -26,7 +26,10 @@ try {
     icacls.exe $fixture /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
     & $keyGen -q -t ed25519 -N '' -f $hostKey
     & $keyGen -q -t ed25519 -N '' -f $identity
-    Copy-Item -LiteralPath "$identity.pub" -Destination $authorized
+    . "$PSScriptRoot/../usb/Configure-Windows-Key.ps1"
+    $key = Get-ManagedKeyLine -Key (Get-Content -Raw -LiteralPath "$identity.pub") -Address '127.0.0.1'
+    $content = Get-UpdatedAuthorizedKeys -Original '' -ManagedLine $key
+    [IO.File]::WriteAllText($authorized, $content, [Text.UTF8Encoding]::new($false))
     foreach ($path in @($hostKey, $authorized)) {
         # ssh-keygen grants the creating account explicit access to a new key.
         icacls.exe $path /reset | Out-Null
@@ -67,6 +70,12 @@ LogLevel VERBOSE
         throw 'The test SSH server did not bind only to loopback.'
     }
     python tests/integration_windows_ssh.py $port $username $identity $hostKey
+    $wrongSource = Get-ManagedKeyLine -Key (Get-Content -Raw -LiteralPath "$identity.pub") -Address '127.0.0.2'
+    [IO.File]::WriteAllText($authorized, $wrongSource + "`n", [Text.UTF8Encoding]::new($false))
+    python tests/integration_windows_ssh.py $port $username $identity $hostKey --expect-denied
+    $removed = Get-UpdatedAuthorizedKeys -Original $content -ManagedLine $key -Remove
+    [IO.File]::WriteAllText($authorized, $removed, [Text.UTF8Encoding]::new($false))
+    python tests/integration_windows_ssh.py $port $username $identity $hostKey --expect-denied
 } catch {
     if (Test-Path -LiteralPath $trace) {
         Get-Content -LiteralPath $trace -Tail 30
