@@ -41,6 +41,19 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
    Read the host key, compare the fingerprint with the target, and approve the pairing.
 8. Open **Stop support session** when finished. Powering off the live environment also ends access.
 
+### Download on an interrupted connection
+
+With Python 3.11+, curl, and an authenticated GitHub CLI, run the downloader from the source checkout.
+
+```sh
+python3 usb/Download-Recovery.py v0.1.0-alpha.36 ./support-usb-alpha36
+```
+
+Use the release tag you want. If the transfer stops, run the same command with the same folder.
+The downloader verifies the release's attestation before downloading the source archive and ISO.
+It gives each file its final name only after checking its size and SHA-256 digest.
+When the download finishes, use the writer for your operating system.
+
 ### Write the recovery USB from macOS or Linux
 
 Download the release ISO, `SHA256SUMS`, and `support-usb-source.zip`.
