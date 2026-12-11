@@ -7,6 +7,7 @@ on:
       - 'usb/Install-Target.py'
       - 'usb/Fedora-Kickstart.py'
       - 'tests/install_fedora_vm.py'
+      - 'tests/install_ubuntu_vm.py'
       - '.github/workflows/fedora-kickstart.yml'
 permissions:
   contents: read

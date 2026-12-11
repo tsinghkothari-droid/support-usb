@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -99,6 +100,15 @@ echo SUPPORT_USB_INSTALL_ERROR >/dev/ttyS0
     return volume
 
 
+def fedora_target_unmounted(serial):
+    _, marker, shutdown = serial.rpartition(b"SUPPORT_USB_INSTALL_COMPLETE")
+    if not marker:
+        return False
+    shutdown = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", shutdown)
+    unmounted = {path for path in re.findall(rb"Unmounted [^\r\n]* - (/mnt/[^\r\n ]+)\.", shutdown)}
+    return {b"/mnt/sysroot", b"/mnt/sysroot/boot", b"/mnt/sysroot/boot/efi", b"/mnt/sysimage"} <= unmounted
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
@@ -175,7 +185,7 @@ def main():
             print("PASS: Fedora rejected the wrong machine and both virtual disks remained unchanged")
             return
         run_vm(install, args.logs / "fedora-install.log", 2200, "SUPPORT_USB_INSTALL_COMPLETE",
-               monitor=monitor, expect_installer=True)
+               monitor=monitor, expect_installer=True, stop_when=fedora_target_unmounted)
         subprocess.run(["qemu-img", "compare", str(blank), str(spare)], check=True)
         print("PASS: Fedora left the spare disk unchanged during installation", flush=True)
         monitor.unlink(missing_ok=True)
