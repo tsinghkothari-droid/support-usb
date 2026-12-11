@@ -48,6 +48,11 @@ jobs:
           enable-cache: false
       - run: uv sync --locked --python '${{ matrix.python }}'
       - run: uv run python -W error::ResourceWarning -m unittest discover -s tests -v
+      - name: Verify raw writes to a disposable macOS disk image
+        if: runner.os == 'macOS' && matrix.python == '3.13'
+        env:
+          SUPPORT_USB_TEST_MACOS_DEVICE: '1'
+        run: uv run python -m unittest discover -s tests -p test_macos_usb_writer.py -v
       - run: uv run ruff check .
       - run: sh -n live/build.sh usb/Start-Linux.sh usb/Stop-Linux.sh
   ssh-integration:

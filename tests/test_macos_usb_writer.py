@@ -1,6 +1,12 @@
 from hashlib import sha256
+import io
+import os
 from pathlib import Path
+import plistlib
 import runpy
+import stat
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -51,6 +57,29 @@ class MacUsbWriterTests(unittest.TestCase):
                 with self.assertRaisesRegex(OSError, "Read-back verification failed"):
                     WRITER["write_image"](image, mock_disk, len(data), "0" * 64)
             self.assertEqual(output.read_bytes(), data + b"\xff" * 512)
+
+    @unittest.skipUnless(
+        sys.platform == "darwin" and os.environ.get("SUPPORT_USB_TEST_MACOS_DEVICE") == "1",
+        "Requires opt-in to create and attach a disposable macOS disk image",
+    )
+    def test_raw_macos_device_write_and_read_back(self):
+        with TemporaryDirectory() as directory:
+            image = Path(directory) / "fixture.sparseimage"
+            hdiutil = "/usr/bin/hdiutil"
+            subprocess.run([hdiutil, "create", "-quiet", "-size", "16m", "-layout", "NONE", "-type", "SPARSE",
+                            str(image)], check=True)
+            attached = plistlib.loads(subprocess.check_output([hdiutil, "attach", "-nomount", "-plist", str(image)]))
+            device, = (entry["dev-entry"] for entry in attached["system-entities"] if "dev-entry" in entry)
+            try:
+                self.assertNotIn(Path(device).name, WRITER["external_usb_disks"]())
+                raw = Path("/dev") / ("r" + Path(device).name)
+                payload = b"\xa5" * (1024 * 1024)
+                descriptor = os.open(raw, os.O_RDWR | os.O_EXCL | os.O_NOFOLLOW)
+                with os.fdopen(descriptor, "r+b", buffering=0) as stream:
+                    self.assertTrue(stat.S_ISCHR(os.fstat(stream.fileno()).st_mode))
+                    WRITER["write_image"](io.BytesIO(payload), stream, len(payload), sha256(payload).hexdigest())
+            finally:
+                subprocess.run([hdiutil, "detach", "-quiet", device], check=True)
 
 
 if __name__ == "__main__":
