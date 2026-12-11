@@ -7,6 +7,14 @@ cat > /etc/NetworkManager/conf.d/90-support-usb-fixture.conf <<'NM'
 [keyfile]
 unmanaged-devices=*,except:interface-name:support-wg
 NM
+# The image already has the packages. Wait for the new container's system bus.
+for _ in {1..30}; do
+    if systemctl show --property=SystemState --value >/dev/null 2>&1; then
+        break
+    fi
+    sleep 1
+done
+systemctl show --property=SystemState --value >/dev/null
 systemctl restart NetworkManager.service
 ip netns add support-peer
 ip link add support-uplink type veth peer name peer-uplink
