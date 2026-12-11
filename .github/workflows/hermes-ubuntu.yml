@@ -7,6 +7,7 @@ on:
       - 'provision/hermes/**'
       - 'usb/Ubuntu-Autoinstall.py'
       - 'tests/install_hermes_first_boot.sh'
+      - 'support_usb/diagnostics.py'
       - '.github/workflows/hermes-ubuntu.yml'
 permissions:
   contents: read
@@ -32,6 +33,18 @@ jobs:
           test -r /usr/local/share/applications/support-usb-hermes-setup.desktop
           test -f /var/lib/support-usb-hermes/first-boot-ready
           /usr/bin/python3 /usr/local/bin/support-usb-hermes-desktop status | grep -F 'Hermes is running.'
+      - name: Run the fixed Hermes health check without administrator access
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          from support_usb.diagnostics import diagnostic
+
+          health = subprocess.check_output(["/bin/sh", "-c", diagnostic("linux", "hermes")], text=True)
+          assert "ActiveState=active" in health
+          assert "UnitFileState=enabled" in health
+          assert "Hermes web gateway responds on loopback." in health
+          print(health, end="")
+          PY
       - name: Verify repeated setup and a gateway restart
         run: |
           sudo bash provision/hermes/install.sh

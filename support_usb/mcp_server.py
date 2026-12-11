@@ -21,7 +21,7 @@ def build_server(directory):
 
     @server.tool()
     def diagnose(device_id: str, diagnostic_name: str) -> dict:
-        """Run a fixed diagnostic on an active paired computer. Names: system, network, disks, services, installer (Linux)."""
+        """Run a fixed diagnostic on an active paired computer. Names: system, network, disks, services, plus hermes and installer on Linux."""
         return service.diagnose(device_id, diagnostic_name)
 
     @server.tool()

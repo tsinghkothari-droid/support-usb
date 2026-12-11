@@ -36,7 +36,12 @@ function render() {
   $("revoke").disabled = !device?.active;
   $("reconnect-open").disabled = !device?.active;
   $("command").disabled = $("propose").disabled = !device?.active || device.mode === "diagnostics";
-  document.querySelectorAll("[data-diagnostic]").forEach(b => b.disabled = !device?.active || (b.dataset.diagnostic === "installer" && device.platform === "windows"));
+  document.querySelectorAll("[data-diagnostic]").forEach(b => {
+    const linux = device?.platform === "linux";
+    const name = b.dataset.diagnostic;
+    if (name === "hermes") b.hidden = !linux || device?.transport !== "ssh";
+    b.disabled = !device?.active || b.hidden || (name === "installer" && !linux);
+  });
   $("jobs").replaceChildren();
   for (const job of snapshot.jobs.filter(j => j.device_id === selected).slice(0, 8)) {
     const box = element("div", undefined, "job"), top = element("header");

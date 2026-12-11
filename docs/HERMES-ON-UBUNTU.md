@@ -49,5 +49,7 @@ uv run python -m support_usb hermes-web DEVICE_ID
 Open `http://127.0.0.1:19120` in your browser and use your Hermes sign-in.
 Keep the tunnel command running while you work. Press Ctrl+C or revoke the pair to close it.
 
-Inspect the Ubuntu service with `systemctl status support-usb-hermes.service`.
+From the owner console, select the paired Ubuntu computer and choose **Hermes** under **Inspect**.
+The report shows the system service state, gateway response, restart count, and AC power when the computer reports it.
+For local service details, run `systemctl status support-usb-hermes.service`.
 Use `sudo systemctl disable --now support-usb-hermes.service` to stop it and turn off automatic startup.
