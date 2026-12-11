@@ -71,7 +71,7 @@ jobs:
         run: sudo modprobe wireguard
       - name: Start a disposable NetworkManager fixture
         run: |
-          docker build -f tests/Dockerfile -t support-usb-private-network .
+          docker build --build-arg WITH_PRIVATE_NETWORK=1 -f tests/Dockerfile -t support-usb-private-network .
           docker run -d --name private-network-test --privileged --cgroupns=private \
             --tmpfs /run --tmpfs /run/lock support-usb-private-network
           docker exec private-network-test bash -ec \
