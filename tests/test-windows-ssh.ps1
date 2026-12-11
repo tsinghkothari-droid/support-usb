@@ -28,8 +28,10 @@ try {
     & $keyGen -q -t ed25519 -N '' -f $identity
     Copy-Item -LiteralPath "$identity.pub" -Destination $authorized
     foreach ($path in @($hostKey, $authorized)) {
-        icacls.exe $path /setowner '*S-1-5-32-544' | Out-Null
+        # ssh-keygen grants the creating account explicit access to a new key.
+        icacls.exe $path /reset | Out-Null
         icacls.exe $path /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+        icacls.exe $path /setowner '*S-1-5-32-544' | Out-Null
     }
 
     $hostPath = $hostKey.Replace('\', '/')
