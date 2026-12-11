@@ -85,7 +85,8 @@ python3 usb/Write-Recovery-USB.py --list
 ```
 
 On Linux, the check reports USB disks with mounted volumes or active users.
-On macOS, the graphical writer runs this check before it asks you to choose an image.
+On macOS, the graphical writer runs this check and waits up to 15 seconds before it asks you to choose an image.
+Add `--wait 15` to wait for a USB disk from the terminal.
 Add the ISO path after `--list` to check whether the image fits.
 
 ### Write the recovery USB from Windows
@@ -97,7 +98,7 @@ To check disk availability first, run this command in the extracted source folde
 .\usb\Write-Windows-Recovery-USB.cmd -List
 ```
 
-Add `-Iso` and the image path to check whether the image fits.
+Add `-WaitSeconds 15` to wait for a USB disk. Add `-Iso` and the image path to check whether the image fits.
 
 Right-click **Write-Windows-Recovery-USB.cmd** in the extracted source's `usb` folder and select **Run as administrator**.
 Enter the ISO path, close applications using the USB, and confirm its disk number in the writer.

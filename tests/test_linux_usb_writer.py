@@ -7,7 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 writer = runpy.run_path(Path(__file__).resolve().parents[1] / "usb/Write-Recovery-USB.py")
@@ -76,3 +76,17 @@ class LinuxUsbWriterTests(unittest.TestCase):
                                 with redirect_stdout(io.StringIO()) as output:
                                     self.assertEqual(command(), 1)
                                 self.assertIn("image does not fit", output.getvalue())
+
+
+    def test_preflight_waits_for_a_slow_usb_without_opening_it(self):
+        scan = writer["list_usb_disks"]
+        available = {"/dev/sdb": ("USB fixture", 1024, 512, "identity")}
+        timer = Mock()
+        timer.monotonic.side_effect = [0, 0, 1]
+        discover = Mock(side_effect=[{}, available])
+        with patch.dict(scan.__globals__, time=timer), redirect_stdout(io.StringIO()) as output:
+            self.assertTrue(scan(discover, None, wait_seconds=3))
+        self.assertEqual(discover.call_count, 2)
+        timer.sleep.assert_called_once_with(1)
+        self.assertIn("USB fixture", output.getvalue())
+        self.assertNotIn("No external USB disk", output.getvalue())
