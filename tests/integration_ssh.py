@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support_usb import transport  # noqa: E402
@@ -34,6 +35,7 @@ def main():
         (root/"policy.json").write_text(json.dumps(policy))
         (root/"sshd_config").write_text(f"""Port {port}
 ListenAddress 127.0.0.1
+ListenAddress 127.0.0.2
 HostKey {root}/host
 PidFile {root}/pid
 AuthorizedKeysFile {root}/authorized_keys
@@ -41,7 +43,7 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 UsePAM yes
-AllowUsers root@127.0.0.1
+AllowUsers root@127.0.0.0/8
 DisableForwarding yes
 PermitTTY no
 ForceCommand /usr/bin/python3 -I {root}/endpoint.py
@@ -65,6 +67,18 @@ ForceCommand /usr/bin/python3 -I {root}/endpoint.py
                 result = service.diagnose(device["id"], "system")
                 assert result["exit_code"] == 0 and "Linux" in result["stdout"], result
                 print("PASS real SSH diagnostic with pinned host key")
+                device = service.reconnect(device["id"], "127.0.0.2")
+                assert device["host"] == "127.0.0.2" and device["fingerprint"] == scan["fingerprint"]
+                assert service.diagnose(device["id"], "system")["exit_code"] == 0
+                print("PASS reconnect to a new address with the original host key and account")
+                offline = store.pair(dict(scan, host="127.0.0.3", label="Changed address",
+                                          username="root", platform="linux", transport="session",
+                                          mode="diagnostics", minutes=5, local_hostname="changed.local",
+                                          verified_fingerprint=scan["fingerprint"]))
+                with patch.object(transport, "resolve_local", return_value=["127.0.0.2"]):
+                    assert service.diagnose(offline["id"], "system")["exit_code"] == 0
+                assert store.device(offline["id"])["host"] == "127.0.0.2"
+                print("PASS recovery after the old address refuses SSH")
                 marker = root/"approved-marker"
                 job = store.propose(device["id"], "printf approved > " + str(marker))
                 assert not marker.exists()

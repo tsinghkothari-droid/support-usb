@@ -1,0 +1,10 @@
+[Unit]
+Description=Retry Support USB Hermes installation after boot
+ConditionPathExists=!/var/lib/support-usb-hermes/first-boot-ready
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

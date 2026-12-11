@@ -11,7 +11,7 @@ def main():
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    names = subprocess.check_output(["git", "ls-files", "usb"], text=True).splitlines()
+    names = subprocess.check_output(["git", "ls-files", "usb", "provision/hermes"], text=True).splitlines()
     names += ["live/build.sh"] + ["support_usb/" + name for name in
                                  ("__init__.py", "transport.py", "process.py", "diagnostics.py", "guard.py")]
     inputs = {name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in names}

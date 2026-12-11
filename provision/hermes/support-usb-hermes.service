@@ -1,0 +1,23 @@
+[Unit]
+Description=Support USB Hermes Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=support-usb-hermes
+Group=support-usb-hermes
+WorkingDirectory=/var/lib/support-usb-hermes/agent
+Environment=HOME=/var/lib/support-usb-hermes/agent
+Environment=HERMES_HOME=/var/lib/support-usb-hermes/agent/.hermes
+Environment=PATH=/var/lib/support-usb-hermes/agent/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/var/lib/support-usb-hermes/agent/.local/bin/hermes gateway run
+NoNewPrivileges=yes
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=full
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

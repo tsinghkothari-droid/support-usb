@@ -90,6 +90,8 @@ class Store:
         document = {key: data[key] for key in ("label", "username", "platform", "transport", "mode")}
         document.update(id=identifier, host=host, port=int(data["port"]), host_key=key,
                         fingerprint=transport.fingerprint(key))
+        if data.get("local_hostname"):
+            document["local_hostname"] = transport.local_hostname(data["local_hostname"])
         expires = time.time() + minutes * 60
         with self.connect() as db:
             db.execute("INSERT INTO devices(id,document,expires) VALUES(?,?,?)",
@@ -119,6 +121,28 @@ class Store:
             db.execute("UPDATE devices SET revoked=1 WHERE id=?", (identifier,))
             db.execute("UPDATE jobs SET status='revoked' WHERE device_id=? AND status='pending'", (identifier,))
         self.record("revoked", identifier)
+
+    def save_verified_address(self, device, host, *, local_hostname=None):
+        identifier = device["id"]
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM devices WHERE id=?", (identifier,)).fetchone()
+            if row is None or row["revoked"] or row["expires"] <= time.time():
+                raise PermissionError("This support session has expired or was revoked")
+            document = json.loads(row["document"])
+            if (document["host"] != device["host"]
+                    or document.get("local_hostname") != device.get("local_hostname")):
+                raise ValueError("The address changed during verification. Try again.")
+            document["host"] = host
+            if local_hostname:
+                document["local_hostname"] = local_hostname
+            elif local_hostname == "":
+                document.pop("local_hostname", None)
+            db.execute("UPDATE devices SET document=? WHERE id=?", (json.dumps(document), identifier))
+            details = json.dumps({"previous_host": device["host"], "host": host})
+            db.execute("INSERT INTO audit(at,event,device_id,details) VALUES(?,?,?,?)",
+                       (time.time(), "device_reconnected", identifier, details))
+        return self.device(identifier)
 
     def propose(self, identifier, command):
         device = self.device(identifier, require_active=True)

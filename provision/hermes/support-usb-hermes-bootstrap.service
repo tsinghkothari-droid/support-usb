@@ -1,0 +1,12 @@
+[Unit]
+Description=Install Support USB Hermes on first boot
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/support-usb-hermes/first-boot-ready
+
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=30min
+ExecStart=/bin/bash /usr/local/lib/support-usb-hermes/install.sh
+ExecStartPost=/usr/bin/touch /var/lib/support-usb-hermes/first-boot-ready

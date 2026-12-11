@@ -2,7 +2,7 @@
 
 ## Controller and access controls
 
-All 28 local unit tests passed on macOS with Python 3.13. They cover:
+The unit tests cover:
 
 - Owner-token authentication, cross-origin requests, Host-header rejection, and content security policy.
 - Pairing fingerprint mismatch, address/username validation, session expiry, and revocation.
@@ -13,8 +13,10 @@ All 28 local unit tests passed on macOS with Python 3.13. They cover:
 - Delegated AI execution requires explicit owner-selected mode; revocation and mode mismatch block it.
 - Installation planning without transport calls or disk writes.
 
-The [six-job CI run](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48627416404) passed at commit `964705d`.
-It ran the unit suite on macOS/Linux and Python 3.11/3.13, plus real SSH and systemd session tests.
+The [release candidate CI run](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48675360604) passed at commit `2ef3aee`.
+It ran the unit suite on macOS and Linux with Python 3.11 and 3.13, plus real SSH and systemd session tests.
+The Windows runner tested disk capture and removable-media rejection with a storage fixture.
+The installed Ubuntu SSH test accepted the selected user's controller key and refused root login.
 
 ## Graphical workflow
 
@@ -46,11 +48,24 @@ Each test verified XFCE startup, active LightDM and NetworkManager, and the mask
 Each also started the actual temporary support endpoint, compared its host-key fingerprint, ran diagnostics, rejected arbitrary commands, and stopped the session.
 The virtual machines had no host disks attached. Their network adapter was virtual Ethernet; these results do not validate physical Wi-Fi hardware.
 
+The [updated live image](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48674109453) passed the BIOS and UEFI boot tests as a CD and as USB storage.
+The UEFI USB test ran the offline network report.
+
+## Ubuntu installation and Hermes
+
+The [Hermes test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48675360275) passed at commit `2ef3aee`.
+It checked setup on Ubuntu, the loopback listener, desktop launcher installation, repeat setup, and gateway restart.
+It did not authorize a model account or open a browser from a graphical session.
+
+The [Ubuntu VM test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48675360378) verified installation from a Windows-style GPT record.
+The intended virtual disk booted Ubuntu Desktop with an active display manager. QEMU confirmed that the spare virtual disk remained blank.
+The VM was offline. This test does not cover Wi-Fi association or Hermes model authorization.
+
 ## Remaining gaps
 
 - No physical Windows target was available for end-to-end PowerShell testing.
 - Desktop permission prompts and physical-hardware lifecycle behavior still need validation.
 - Firmware, Secure Boot, disk encryption, Wi-Fi chipset coverage, and display drivers need a hardware matrix.
-- Internet relay, remote desktop, long-running repairs, and OS installation adapters are not implemented.
+- Other distribution installers, an internet relay, remote desktop, and managed long-running repairs remain outside this preview.
 
 These gaps are release gates for a commercial product, not guarantees implied by the prototype.

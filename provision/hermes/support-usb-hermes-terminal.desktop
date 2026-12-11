@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hermes Terminal
+Comment=Start Hermes in a terminal
+Exec=/usr/local/bin/support-usb-hermes-desktop terminal
+Icon=utilities-terminal
+Terminal=true
+Categories=Utility;

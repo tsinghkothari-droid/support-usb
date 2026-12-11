@@ -25,6 +25,14 @@ else:
 assert run('systemctl', 'is-active', 'lightdm').strip() == 'active'
 assert run('systemctl', 'is-active', 'NetworkManager').strip() == 'active'
 assert run('systemctl', 'show', 'ssh.service', '--property=LoadState', '--value').strip() == 'masked'
+if sys.argv[2] == 'check-network-report':
+    output = run('runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Network-Check.py')
+    assert 'Network devices' in output and 'IPv4 routes' in output and 'Unavailable:' not in output, output
+if sys.argv[1] == 'usb':
+    media = run('findmnt', '--noheadings', '--output', 'SOURCE', '--types', 'iso9660').splitlines()
+    assert len(media) == 1, media
+    ancestry = run('lsblk', '--inverse', '--noheadings', '--output', 'TRAN', media[0].strip())
+    assert 'usb' in ancestry.split(), ancestry
 key = pathlib.Path('/tmp/boot-test-controller')
 run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key))
 card = json.loads(run('python3', '/opt/support-usb/session.py', 'start', '--controller-ip', '127.0.0.1',
@@ -45,16 +53,29 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("iso", type=Path)
     parser.add_argument("--uefi", action="store_true")
+    parser.add_argument("--uefi-code", type=Path, default=Path("/usr/share/OVMF/OVMF_CODE_4M.fd"))
+    parser.add_argument("--uefi-vars", type=Path, default=Path("/usr/share/OVMF/OVMF_VARS_4M.fd"))
+    parser.add_argument("--media", choices=("cdrom", "usb"), default="cdrom")
+    parser.add_argument("--check-network-report", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="support-usb-boot-") as directory:
+        image = args.iso.resolve(strict=True)
         command = ["qemu-system-x86_64", "-accel", "tcg,thread=multi", "-m", "3072", "-smp", "2",
-                   "-cdrom", str(args.iso.resolve()), "-boot", "d", "-display", "none", "-serial", "stdio",
+                   "-display", "none", "-serial", "stdio",
                    "-monitor", "none", "-no-reboot", "-nic", "user,model=e1000"]
+        if args.media == "usb":
+            drive_path = str(image).replace(",", ",,")
+            command += ["-device", "qemu-xhci,id=xhci",
+                        "-drive", f"if=none,id=live,format=raw,readonly=on,file={drive_path}",
+                        "-device", "usb-storage,bus=xhci.0,drive=live,removable=on,bootindex=1"]
+        else:
+            command += ["-cdrom", str(image), "-boot", "d"]
         if args.uefi:
-            nvram = Path(directory)/"vars.fd"
-            shutil.copyfile("/usr/share/OVMF/OVMF_VARS_4M.fd", nvram)
-            command += ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
+            nvram = Path(directory) / "vars.fd"
+            shutil.copyfile(args.uefi_vars, nvram)
+            code_path = str(args.uefi_code.resolve(strict=True)).replace(",", ",,")
+            command += ["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}",
                         "-drive", f"if=pflash,format=raw,file={nvram}"]
         with args.log.open("wb") as log:
             guest = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -93,9 +114,12 @@ def main():
                         send("live")
                         wait_for(rb"support@support-usb[^\n]*\$", 60)
                 payload = base64.b64encode(GUEST_CHECK.encode()).decode()
-                send("printf %s " + payload + " | base64 -d > /tmp/support-boot-check.py; sudo python3 /tmp/support-boot-check.py")
+                network_check = "check-network-report" if args.check_network_report else "skip-network-report"
+                send("printf %s " + payload + " | base64 -d > /tmp/support-boot-check.py"
+                     " && sudo python3 /tmp/support-boot-check.py " + args.media + " " + network_check)
                 wait_for(rb"SUPPORT_USB_BOOT_OK", 240)
-                print("PASS " + ("UEFI" if args.uefi else "BIOS") + " live boot, XFCE, networking, diagnostics, and session stop")
+                firmware = "UEFI" if args.uefi else "BIOS"
+                print(f"PASS {firmware} {args.media} live boot, XFCE, networking, diagnostics, and session stop")
             finally:
                 guest.terminate()
                 try:

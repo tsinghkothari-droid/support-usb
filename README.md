@@ -21,14 +21,15 @@ An AI can run fixed diagnostics and propose commands. Choose per-command approva
 | Running Windows target | Existing owner-configured OpenSSH server; no automatic provisioning |
 | Distribution choice | Ubuntu, Mint, Fedora, Debian catalog and installation plans |
 | Bootable live USB | Debian/XFCE build recipe; development downloads publish only after BIOS and UEFI boot checks |
-| Automatic OS installation | Not implemented; plans never partition or erase disks |
+| Ubuntu Desktop installation | Experimental seed for a verified disk and official Ubuntu 24.04 installer |
+| Hermes on Ubuntu | Optional first boot setup for GUI, terminal and gateway |
 
 This is a development prototype, not a finished commercial appliance.
 It cannot take control before an OS boots and networking works. It does not bypass login, firmware, encryption, or USB autorun restrictions.
 
 ## Download the preview
 
-Get the [boot-tested development release](https://github.com/tsinghkothari-droid/support-usb/releases/tag/v0.1.0-alpha.8).
+Get the newest preview from the [boot-tested development releases](https://github.com/tsinghkothari-droid/support-usb/releases).
 Download `support-usb-source.zip` for the controller and `support-usb-amd64.iso` for the target's live desktop.
 The release includes SHA-256 checksums, a package manifest, and image-build metadata.
 Follow [the boot and pairing guide](docs/LIVE-IMAGE.md). No USB has to be erased to run the controller.
@@ -74,6 +75,11 @@ Connect the controller and target through a trusted reachable network or an owne
 Enter the target IP, SSH port, account, and access mode in **Pair a computer**.
 Read the host key, then compare its fingerprint with the target's screen before pairing.
 If the key differs, stop and investigate. A host-key scan alone does not establish identity.
+If the computer receives a new IP during its session, select **Reconnect** and enter the new address.
+The console saves it after a diagnostic succeeds through the original SSH key and account.
+Save the computer's `.local` hostname when pairing or reconnecting to recover from future address changes.
+If a diagnostic cannot reach the current address, the console resolves that name and tries up to two addresses.
+The original SSH identity and session expiry still apply.
 
 ## Connect an AI
 
@@ -114,6 +120,12 @@ Your client must expose the MCP tools to that chat. Model providers and API cost
 - Non-interactive commands time out after at most 120 seconds. Long installs, UAC prompts, and interactive password prompts need another workflow.
 
 Read [SECURITY.md](SECURITY.md) for the threat model and [the architecture](docs/ARCHITECTURE.md) for extension points.
+
+For a dedicated Ubuntu Desktop computer, see the [experimental disk-bound installation recipe](docs/UBUNTU-INSTALL.md).
+The separate recipe requires an owner-selected disk and Ubuntu installer media.
+
+For an existing Ubuntu 24.04 computer, try the [Hermes installation recipe](docs/HERMES-ON-UBUNTU.md).
+It provisions the browser and terminal interfaces and enables the gateway at boot.
 
 ## Development
 

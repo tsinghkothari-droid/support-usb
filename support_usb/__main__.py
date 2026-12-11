@@ -43,6 +43,7 @@ def main():
             parser.error("Destination already exists. Choose a new empty folder.")
         source = Path(__file__).resolve().parents[1]/"usb"
         shutil.copytree(source, destination)
+        shutil.copytree(source.parent / "provision" / "hermes", destination / "hermes")
         package = destination / "support_usb"
         package.mkdir()
         for name in ("__init__.py", "transport.py", "process.py", "guard.py", "diagnostics.py"):

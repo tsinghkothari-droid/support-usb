@@ -1,0 +1,50 @@
+name: Test Ubuntu Desktop installation
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'usb/Install-Target.py'
+      - 'usb/Ubuntu-Autoinstall.py'
+      - 'tests/install_ubuntu_vm.py'
+      - '.github/workflows/ubuntu-autoinstall.yml'
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install VM tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gdisk qemu-system-x86 ovmf xorriso
+      - name: Configure KVM on the disposable runner
+        run: |
+          printf '%s\n' 'KERNEL=="kvm", GROUP:="kvm", MODE:="0660"' | sudo tee /etc/udev/rules.d/99-support-usb-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --action=change --sysname-match=kvm --settle
+          stat -c '%A %U:%G %n' /dev/kvm
+          sudo usermod --append --groups kvm "$USER"
+          sg kvm -c 'test -r /dev/kvm && test -w /dev/kvm'
+      - name: Fetch and verify the Ubuntu Desktop ISO
+        run: |
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 720 \
+            https://releases.ubuntu.com/24.04/ubuntu-24.04.4-desktop-amd64.iso -o "$RUNNER_TEMP/desktop.iso"
+          printf '%s  %s\n' 3a4c9877b483ab46d7c3fbe165a0db275e1ae3cfe56a5657e5a47c2f99a99d1e \
+            "$RUNNER_TEMP/desktop.iso" | sha256sum --check
+      - name: Install Ubuntu and verify the installed desktop
+        run: |
+          # The shell started by sg expands RUNNER_TEMP.
+          # shellcheck disable=SC2016
+          sg kvm -c 'exec python3 tests/install_ubuntu_vm.py "$RUNNER_TEMP/desktop.iso" --logs artifacts/ubuntu-test'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ubuntu-install-logs
+          path: |
+            artifacts/ubuntu-test/*.log
+            artifacts/ubuntu-test/*.png
+          if-no-files-found: ignore
+          retention-days: 14

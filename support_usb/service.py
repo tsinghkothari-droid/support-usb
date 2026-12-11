@@ -11,11 +11,36 @@ class Service:
     def diagnose(self, device_id, name):
         device = self.store.device(device_id, require_active=True)
         command = diagnostic(device["platform"], name)
+        packet = {"operation": "diagnostic", "name": name, "command": command, "timeout": 45}
         self.store.record("diagnostic_started", device_id, {"name": name})
-        result = self.runner(device, self.store.identity,
-                             {"operation": "diagnostic", "name": name, "command": command, "timeout": 45})
+        result = self.runner(device, self.store.identity, packet)
+        if device.get("local_hostname") and result["exit_code"] == 255:
+            candidates = [host for host in transport.resolve_local(device["local_hostname"]) if host != device["host"]]
+            for host in candidates[:2]:
+                # Recheck expiry and revocation before contacting another address.
+                current = self.store.device(device_id, require_active=True)
+                if (current["host"] != device["host"]
+                        or current.get("local_hostname") != device["local_hostname"]):
+                    break
+                recovered = self.runner(device | {"host": host}, self.store.identity, packet | {"timeout": 10})
+                if recovered["exit_code"] == 0 and not recovered["timed_out"]:
+                    self.store.save_verified_address(device, host)
+                    result = recovered
+                    break
         self.store.record("diagnostic_finished", device_id, {"name": name, "exit_code": result["exit_code"]})
         return result
+
+    def reconnect(self, device_id, address, local_hostname=None):
+        device = self.store.device(device_id, require_active=True)
+        host = transport.host_address(address)
+        if local_hostname:
+            local_hostname = transport.local_hostname(local_hostname)
+        command = diagnostic(device["platform"], "system")
+        result = self.runner(device | {"host": host}, self.store.identity,
+                             {"operation": "diagnostic", "name": "system", "command": command, "timeout": 10})
+        if result["exit_code"] != 0 or result["timed_out"]:
+            raise ValueError("Could not verify the saved SSH identity and sign in at this address.")
+        return self.store.save_verified_address(device, host, local_hostname=local_hostname)
 
     def run_command(self, device_id, command):
         device = self.store.device(device_id, require_active=True)

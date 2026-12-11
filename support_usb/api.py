@@ -27,6 +27,7 @@ class Pair(Scan):
     transport: str = "session"
     mode: str = "assisted"
     minutes: int = Field(default=30, ge=1, le=120)
+    local_hostname: str = Field(default="", max_length=70)
 
 
 class Command(BaseModel):
@@ -35,6 +36,11 @@ class Command(BaseModel):
 
 class Approval(BaseModel):
     digest: str
+
+
+class Reconnect(BaseModel):
+    host: str
+    local_hostname: str | None = Field(default=None, max_length=70)
 
 
 def create_app(store, runner=transport.execute):
@@ -108,6 +114,10 @@ def create_app(store, runner=transport.execute):
     def revoke(identifier: str):
         store.revoke(identifier)
         return {"revoked": True}
+
+    @app.post("/api/devices/{identifier}/reconnect", dependencies=auth)
+    def reconnect(identifier: str, data: Reconnect):
+        return service.reconnect(identifier, data.host, data.local_hostname)
 
     @app.post("/api/devices/{identifier}/diagnose/{name}", dependencies=auth)
     def diagnose(identifier: str, name: str):

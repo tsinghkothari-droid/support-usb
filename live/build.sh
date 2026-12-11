@@ -46,6 +46,8 @@ sudo
 firefox-esr
 xfce4-terminal
 iproute2
+ethtool
+rfkill
 util-linux
 ca-certificates
 PACKAGES
@@ -57,6 +59,7 @@ firmware-atheros
 PACKAGES
 fi
 cp -R "$source_dir/usb/." config/includes.chroot/opt/support-usb/
+cp -R "$source_dir/provision/hermes" config/includes.chroot/opt/support-usb/hermes
 for file in __init__.py transport.py process.py diagnostics.py guard.py; do
     cp "$source_dir/support_usb/$file" config/includes.chroot/opt/support-usb/support_usb/
 done
@@ -80,6 +83,15 @@ Type=Application
 Name=Stop support session
 Exec=/opt/support-usb/Stop-Linux.sh
 Icon=process-stop
+Terminal=false
+Categories=System;Network;
+DESKTOP
+cat >config/includes.chroot/usr/share/applications/support-usb-network.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Check network
+Exec=xfce4-terminal --hold --execute python3 /opt/support-usb/Network-Check.py
+Icon=network-wireless
 Terminal=false
 Categories=System;Network;
 DESKTOP

@@ -28,7 +28,9 @@ The local audit trail is useful for review; it is not tamper-proof against the o
 ## Transport
 
 OpenSSH uses a dedicated identity, no agent forwarding, no inherited user SSH config, and strict host-key verification.
-Only literal IP addresses are accepted in v0.1. SSH commands are non-interactive.
+SSH connects to a literal IP address. An owner-saved local hostname can supply a new address after a diagnostic connection fails.
+The original host key and account must work at that address before the console saves it. Repair commands are never retried through discovery.
+SSH commands are non-interactive.
 Output is bounded in memory to 64 KiB per stream while excess output is drained.
 Timeouts end the local SSH process. Existing SSH sessions may leave a remote process running; the isolated Linux guard additionally kills its command process group.
 
@@ -45,6 +47,14 @@ Do not grant assisted access to an untrusted controller.
 ## OS installation boundary
 
 `installation_plan` returns official distribution links and next steps. It never invokes a transport or disk utility.
+The live environment also includes a local disk check. Run
+`python3 /opt/support-usb/Install-Target.py list` to see the current inventory.
+Use `capture /dev/DISK` with an explicitly chosen whole disk and save the output in a private file.
+Use `verify RECORD.json` from a later live boot to confirm the recorded computer and disk still match.
+Run capture and verification with `sudo` to read the machine UUID.
+The disk check reads identity and current use only. Keep its record private because it contains hardware identifiers.
+It can re-identify the disk when Linux assigns a different device path.
+It rejects mounted, removable, read-only and ambiguous targets. A valid record does not grant permission to install or erase.
 Future installation adapters need their own target/disk checks, backup handling, signed artifacts, dry runs, and explicit destructive consent.
 They must not reuse a consent record for another computer or another disk.
 

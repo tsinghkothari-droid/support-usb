@@ -3,7 +3,7 @@ Support USB development preview: graphical owner console, pinned SSH sessions, A
 Download `support-usb-source.zip` for the controller and `support-usb-amd64.iso` for the target's live environment.
 Verify the files against `SHA256SUMS`. These checksums are not an independent publisher signature.
 
-The image passed QEMU BIOS and UEFI boot checks, including XFCE startup, NetworkManager, and a temporary diagnostic SSH session.
+The image passed QEMU BIOS and UEFI boot checks with CD and USB storage. These checks cover XFCE startup, NetworkManager, and a temporary diagnostic SSH session.
 It does not have physical hardware certification or Secure Boot validation.
 Some included hardware firmware is not open source. See the package manifest and distribution licenses.
 
@@ -12,5 +12,8 @@ The image does not start remote access automatically. Connect the network, choos
 The live account is `support` with the standard live password `live`. The normal SSH server is masked.
 Use this temporary environment only for an attended support session. Do not use it as a permanently installed server.
 
-Running Windows support requires an existing owner-configured OpenSSH server. OS installation, remote desktop, and internet relaying are not implemented.
+Running Windows support requires an existing owner-configured OpenSSH server. Its disk capture launcher can prepare the record for Ubuntu setup.
+The source archive includes an experimental Ubuntu Desktop installer seed with optional Wi-Fi and first boot Hermes setup.
+Use the official Ubuntu Desktop 24.04 installer with that recipe. The Support USB live image is the support environment.
+Remote desktop support and internet relaying remain outside this preview.
 This is a tested development prototype, not a finished commercial product.

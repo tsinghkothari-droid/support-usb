@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a prerelease after both boot tests pass
+        description: Publish a prerelease from main after all integration tests pass
         type: boolean
         default: false
       reuse_run_id:
@@ -72,6 +72,10 @@ jobs:
         run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --log artifacts/boot-bios.log
       - name: Test UEFI live boot
         run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --log artifacts/boot-uefi.log
+      - name: Test BIOS with the hybrid ISO attached as USB storage
+        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --media usb --log artifacts/boot-bios-usb.log
+      - name: Test UEFI with the hybrid ISO attached as USB storage
+        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --media usb --check-network-report --log artifacts/boot-uefi-usb.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -79,13 +83,28 @@ jobs:
           path: artifacts/boot-*.log
           if-no-files-found: ignore
           retention-days: 14
+  release-controller:
+    if: inputs.publish
+    uses: ./.github/workflows/test.yml
+  release-ubuntu:
+    if: inputs.publish
+    uses: ./.github/workflows/ubuntu-autoinstall.yml
+  release-hermes:
+    if: inputs.publish
+    uses: ./.github/workflows/hermes-ubuntu.yml
   publish:
-    needs: image
+    needs: [image, release-controller, release-ubuntu, release-hermes]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: Verify the release branch
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo 'Publish development releases from main.'
+            exit 1
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false

@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from .process import run_bounded
@@ -18,6 +19,33 @@ def host_address(value):
     if not isinstance(value, str) or "%" in value:
         raise ValueError("Use a literal IP address without a zone identifier")
     return str(ipaddress.ip_address(value))
+
+
+def local_hostname(value):
+    if not isinstance(value, str):
+        raise ValueError("Enter a local hostname such as workshop-pc.local")
+    name = value.strip().lower().removesuffix(".")
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local", name):
+        raise ValueError("Enter a local hostname such as workshop-pc.local")
+    return name
+
+
+def resolve_local(name):
+    name = local_hostname(name)
+    # Use the system resolver for mDNS, with a deadline outside getaddrinfo.
+    code = (
+        "import json,socket,sys; "
+        "print(json.dumps([a[4][0] for a in socket.getaddrinfo(sys.argv[1], None, type=socket.SOCK_STREAM) "
+        "if len(a[4]) == 2 or a[4][3] == 0]))"
+    )
+    try:
+        output = subprocess.check_output([sys.executable, "-c", code, name], text=True,
+                                         stderr=subprocess.DEVNULL, timeout=4)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    addresses = dict.fromkeys(ipaddress.ip_address(address) for address in json.loads(output))
+    return [str(address) for address in sorted(addresses, key=lambda address: address.version)
+            if not address.is_link_local or address.version == 4]
 
 
 def public_key(value):
