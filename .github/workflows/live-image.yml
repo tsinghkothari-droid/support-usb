@@ -96,11 +96,14 @@ jobs:
   release-ubuntu:
     if: inputs.publish
     uses: ./.github/workflows/ubuntu-autoinstall.yml
+  release-fedora:
+    if: inputs.publish
+    uses: ./.github/workflows/fedora-kickstart.yml
   release-hermes:
     if: inputs.publish
     uses: ./.github/workflows/hermes-ubuntu.yml
   publish:
-    needs: [image, release-controller, release-ubuntu, release-hermes]
+    needs: [image, release-controller, release-ubuntu, release-fedora, release-hermes]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
