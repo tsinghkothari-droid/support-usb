@@ -90,3 +90,15 @@ class LinuxUsbWriterTests(unittest.TestCase):
         timer.sleep.assert_called_once_with(1)
         self.assertIn("USB fixture", output.getvalue())
         self.assertNotIn("No external USB disk", output.getvalue())
+
+    def test_preflight_reports_storage_interface_without_a_disk(self):
+        scan = writer["list_usb_disks"]
+        with TemporaryDirectory() as directory:
+            sysfs = Path(directory)
+            interface = sysfs / "1-2:1.0"
+            interface.mkdir()
+            (interface / "bInterfaceClass").write_text("08\n")
+            with patch.object(sys, "platform", "linux"), patch.dict(scan.__globals__, USB_SYSFS=sysfs):
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertFalse(scan(lambda rejected: {}, None))
+            self.assertIn("A USB storage interface is visible", output.getvalue())

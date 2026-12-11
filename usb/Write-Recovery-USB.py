@@ -14,6 +14,7 @@ import time
 
 
 DISKUTIL = "/usr/sbin/diskutil"
+USB_SYSFS = Path("/sys/bus/usb/devices")
 CHUNK_SIZE = 4 * 1024 * 1024
 
 
@@ -190,6 +191,28 @@ def image_fits(image_size, size, block_size):
     return block_size > 0 and 0 < image_size <= size and image_size % block_size == 0 and size % block_size == 0
 
 
+def usb_storage_interface_present():
+    if sys.platform == "darwin":
+        try:
+            raw = subprocess.check_output([
+                "/usr/sbin/ioreg", "-a", "-r", "-c", "IOUSBHostInterface", "-l",
+            ], timeout=5)
+            interfaces = plistlib.loads(raw) if raw else []
+        except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException):
+            return False
+        return isinstance(interfaces, list) and any(
+            isinstance(interface, dict) and interface.get("bInterfaceClass") == 8 for interface in interfaces
+        )
+
+    for interface in USB_SYSFS.glob("*:*/bInterfaceClass"):
+        try:
+            if interface.read_text().strip() == "08":
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def list_usb_disks(usb_disks, image_path, wait_seconds=0):
     image_size = image_path.stat().st_size if image_path else None
     deadline = time.monotonic() + wait_seconds
@@ -214,7 +237,11 @@ def list_usb_disks(usb_disks, image_path, wait_seconds=0):
     for name, reason in rejected.items():
         print(f"{name}  {reason}")
     if not available and not rejected:
-        print("No external USB disk was detected. Check the connection or try another USB port.")
+        if usb_storage_interface_present():
+            print("A USB storage interface is visible. No external USB disk is available.")
+            print("The interface could be an empty card reader. Reconnect the intended drive to a direct USB port.")
+        else:
+            print("No external USB disk was detected. Check the connection or try another USB port.")
     return bool(available)
 
 
@@ -249,7 +276,7 @@ def main():
                 raise ValueError("The recovery ISO does not match its checksum")
             disks = usb_disks()
             if not disks:
-                raise ValueError("No writable, unused USB disk was detected. Unmount its volumes before retrying.")
+                raise ValueError("No writable, unused USB disk was detected. Run with --list for details.")
             for name, (model, size, _, _) in disks.items():
                 print(f"{name}  {model}  {size / 1_000_000_000:.2f} GB")
             name = input("External USB disk to replace: ").strip()

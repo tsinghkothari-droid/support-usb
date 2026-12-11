@@ -86,6 +86,8 @@ python3 usb/Write-Recovery-USB.py --list
 
 On Linux, the check reports USB disks with mounted volumes or active users.
 On macOS, the graphical writer runs this check and waits up to 15 seconds before it asks you to choose an image.
+On both systems, the check can report a USB storage interface that appears before its disk becomes available.
+Try another direct USB port or another computer if the disk stays missing.
 Add `--wait 15` to wait for a USB disk from the terminal.
 Add the ISO path after `--list` to check whether the image fits.
 

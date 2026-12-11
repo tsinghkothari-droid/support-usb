@@ -16,6 +16,16 @@ WRITER = runpy.run_path(Path(__file__).resolve().parents[1] / "usb" / "Write-Rec
 
 
 class MacUsbWriterTests(unittest.TestCase):
+    def test_storage_interface_probe_distinguishes_other_usb_interfaces(self):
+        probe = WRITER["usb_storage_interface_present"]
+        with patch.object(sys, "platform", "darwin"), patch.object(subprocess, "check_output") as ioreg:
+            ioreg.return_value = plistlib.dumps([{"bInterfaceClass": 3}, {"bInterfaceClass": 8}])
+            self.assertTrue(probe())
+            ioreg.return_value = plistlib.dumps([{"bInterfaceClass": 3}])
+            self.assertFalse(probe())
+            ioreg.return_value = b""
+            self.assertFalse(probe())
+
     def test_only_writable_nonstartup_external_usb_disks_are_listed(self):
         def disk(identifier, **overrides):
             return {
