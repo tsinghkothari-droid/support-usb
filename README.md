@@ -63,6 +63,9 @@ uv run python -m support_usb export-usb ./usb-bundle
 
 Copy this folder to your chosen USB. Export refuses an existing destination and never formats a disk.
 Only the controller **public** key is exported. Open `START-HERE.html` on the target for instructions.
+Add `--controller-ip` with the controller's reachable LAN or VPN address to prefill it on Linux.
+On the live desktop, choose the exported `controller.pub` to use the address stored next to it.
+You can edit the address before approving the session.
 This folder alone is not bootable.
 Check [Releases](https://github.com/tsinghkothari-droid/support-usb/releases) for boot-tested development images.
 Not every source commit has a published image. Release notes state exactly which checks passed.
