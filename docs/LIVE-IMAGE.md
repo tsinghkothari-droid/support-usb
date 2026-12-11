@@ -41,7 +41,10 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
 ### Write the recovery USB from macOS
 
 Download the release ISO, `SHA256SUMS`, and the source archive. Verify the checksum file using the
-attestation command in the release notes. Extract the source archive, then open a terminal in that folder.
+attestation command in the release notes. Place `SHA256SUMS` next to the ISO.
+Extract the source archive, open **Write Recovery USB.command**, and select the ISO.
+
+From a terminal, run this command in the extracted folder.
 
 ```sh
 sudo /usr/bin/python3 usb/Write-Recovery-USB.py /path/to/support-usb-amd64.iso
