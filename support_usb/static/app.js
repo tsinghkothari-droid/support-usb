@@ -145,8 +145,77 @@ $("reconnect-form").onsubmit = async e => {
   }
 };
 $("pair-form").elements.platform.onchange = e => { if (e.target.value === "windows") { $("pair-form").elements.transport.value = "ssh"; $("pair-form").elements.port.value = 22; $("pair-form").elements.username.value = ""; } };
-$("scan").onclick = async () => { const f = $("pair-form").elements; $("scan").disabled = true; $("pair-error").textContent = ""; try { scanned = await api("scan", {host:f.host.value, port:Number(f.port.value)}); $("scan-result").textContent = scanned.fingerprint + "\nCompare with the target. A scan alone does not verify identity."; } catch (e) { $("pair-error").textContent = e.message; } finally { $("scan").disabled = false; } };
-$("pair-form").onsubmit = async e => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.target)); data.port = Number(data.port); data.minutes = Number(data.minutes); if (!scanned || scanned.host !== data.host || scanned.port !== data.port) { $("pair-error").textContent = "Read the host key for this address and port first."; return; } data.host_key = scanned.host_key; try { const d = await api("devices", data); selected = d.id; $("pair-dialog").close(); await refresh(); message("Paired " + d.label + ". Run a diagnostic to check the connection."); } catch (e) { $("pair-error").textContent = e.message; } };
+$("load-linux-card").onclick = async () => {
+  const button = $("load-linux-card");
+  button.disabled = true;
+  $("pair-error").textContent = "";
+  try {
+    let card;
+    try {
+      card = JSON.parse($("linux-card").value);
+    } catch {
+      throw new Error("Paste the complete JSON connection card shown on the Linux target.");
+    }
+    const result = await api("linux-connection-card", card);
+    const fields = $("pair-form").elements;
+    fields.platform.value = "linux";
+    fields.transport.value = result.transport;
+    fields.username.value = result.username;
+    fields.mode.value = result.mode;
+    fields.port.value = result.port;
+    fields.minutes.value = result.minutes;
+    fields.local_hostname.value = "";
+    fields.host.value = result.addresses[0];
+    fields.verified_fingerprint.value = result.fingerprint;
+    $("target-addresses").replaceChildren(...result.addresses.map(address => new Option(address, address)));
+    scanned = null;
+    $("scan-result").textContent = "Choose the reachable IP address, then read the host key and compare the fingerprint.";
+    fields.label.focus();
+  } catch (error) {
+    $("pair-error").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+$("scan").onclick = async () => {
+  const fields = $("pair-form").elements;
+  const host = fields.host.value.trim();
+  const port = Number(fields.port.value);
+  $("scan").disabled = true;
+  $("pair-error").textContent = "";
+  scanned = null;
+  $("scan-result").textContent = "";
+  try {
+    const result = await api("scan", {host, port});
+    scanned = {...result, inputHost: host};
+    $("scan-result").textContent = result.fingerprint + "\nCompare the fingerprint with the target before pairing.";
+  } catch (error) {
+    $("pair-error").textContent = error.message;
+  } finally {
+    $("scan").disabled = false;
+  }
+};
+$("pair-form").onsubmit = async event => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.target));
+  data.port = Number(data.port);
+  data.minutes = Number(data.minutes);
+  if (!scanned || scanned.inputHost !== data.host.trim() || scanned.port !== data.port) {
+    $("pair-error").textContent = "Read the host key for this address and port first.";
+    return;
+  }
+  data.host = scanned.host;
+  data.host_key = scanned.host_key;
+  try {
+    const device = await api("devices", data);
+    selected = device.id;
+    $("pair-dialog").close();
+    await refresh();
+    message("Paired " + device.label + ". Run a diagnostic to check the connection.");
+  } catch (error) {
+    $("pair-error").textContent = error.message;
+  }
+};
 $("copy-key").onclick = async () => { try { await navigator.clipboard.writeText($("controller-key").textContent); message("Public key copied."); } catch { message("Select and copy the public key shown above."); } };
 async function changeHermes(close) {
   const target = selected;
