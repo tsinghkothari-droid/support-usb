@@ -39,17 +39,15 @@ try {
 
     $hostPath = $hostKey.Replace('\', '/')
     $authorizedPath = $authorized.Replace('\', '/')
+    . "$PSScriptRoot/../usb/Setup-Windows-OpenSSH.ps1"
+    # Test the production policy with an isolated listener and disposable runner keys.
+    $policy = Get-SupportSshConfiguration -Account $username -Address '127.0.0.1'
+    $policy = $policy.Replace('Port 22', "Port $port").Replace(
+        'AuthorizedKeysFile .ssh/authorized_keys', "AuthorizedKeysFile `"$authorizedPath`"")
     @"
-Port $port
+$policy
 ListenAddress 127.0.0.1
 HostKey "$hostPath"
-AuthorizedKeysFile "$authorizedPath"
-AuthenticationMethods publickey
-PasswordAuthentication no
-PubkeyAuthentication yes
-AllowUsers $username
-DisableForwarding yes
-PermitTTY no
 LogLevel VERBOSE
 "@ | Set-Content -LiteralPath $config -Encoding ascii
 
