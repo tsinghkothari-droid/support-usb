@@ -28,3 +28,10 @@ try {
 } catch {
     if ($_.Exception.Message -notlike 'Enter one IPv4*') { throw }
 }
+
+. "$PSScriptRoot/../usb/Setup-Windows-OpenSSH.ps1"
+$policy = Get-SupportSshConfiguration -Account 'supportowner' -Address 'fd00::40'
+foreach ($line in @('AllowUsers supportowner@fd00::40', 'AuthenticationMethods publickey',
+                   'PasswordAuthentication no', 'DisableForwarding yes')) {
+    if ($policy -split "`r?`n" -cnotcontains $line) { throw "Missing managed policy: $line" }
+}
