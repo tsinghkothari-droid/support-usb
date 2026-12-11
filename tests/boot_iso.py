@@ -36,11 +36,13 @@ if sys.argv[3] == 'secure-boot':
     assert (efivars / ('SecureBoot-' + efi_global)).read_bytes()[4:] == b'\x01', 'Secure Boot is disabled'
     assert (efivars / ('SetupMode-' + efi_global)).read_bytes()[4:] == b'\x00', 'UEFI is in setup mode'
 if sys.argv[2] == 'check-network-report':
-    output = run('runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Network-Check.py')
+    output = run('runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Network-Check.py',
+                 '--controller', '127.0.0.1')
     for section in ('Network devices', 'PCI network devices and drivers', 'USB devices', 'USB drivers', 'IPv4 routes'):
         assert section in output, output
     assert 'Kernel driver in use: e1000' in output and 'Mass Storage' in output, output
     assert 'Unavailable:' not in output, output
+    assert 'Linux has a route to the controller address.' in output, output
 if sys.argv[1] == 'usb':
     media = run('findmnt', '--noheadings', '--output', 'SOURCE', '--types', 'iso9660').splitlines()
     assert len(media) == 1, media
