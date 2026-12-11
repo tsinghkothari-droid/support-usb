@@ -24,6 +24,7 @@ An AI can run fixed diagnostics and propose commands. Choose per-command approva
 | Bootable live USB | Debian/XFCE build recipe; development downloads publish only after BIOS and UEFI boot checks |
 | Ubuntu Desktop installation | Experimental seed for a verified disk and official Ubuntu 24.04 installer |
 | Fedora Workstation installation | Experimental Fedora 44 Kickstart with verified-disk setup over wired networking |
+| Debian Desktop installation | Experimental Debian 13 seed with verified-disk setup over wired networking. XFCE passed a full VM install. |
 | Hermes on Ubuntu | Optional first-boot gateway, setup progress and retry, and GUI and terminal interfaces |
 
 This is a development prototype, not a finished commercial appliance.

@@ -115,7 +115,8 @@ class StoreTests(unittest.TestCase):
         for distro, guide, installer, step in (
             ("ubuntu", "UBUNTU-INSTALL.md", "ubuntu-24.04.4-desktop-amd64.iso", "Ubuntu Desktop 24.04"),
             ("fedora", "FEDORA-INSTALL.md", "Fedora-Everything-netinst-x86_64-44-1.7.iso", "Fedora 44 Everything"),
-            ("debian", None, None, "explicitly select the installation disk"),
+            ("debian", "DEBIAN-INSTALL.md", "distrib/netinst", "Debian 13 amd64 netinst"),
+            ("mint", None, None, "explicitly select the installation disk"),
             ("mint", None, None, "explicitly select the installation disk"),
         ):
             with self.subTest(distro=distro):

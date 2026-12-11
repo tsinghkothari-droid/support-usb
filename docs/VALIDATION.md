@@ -73,6 +73,13 @@ The [Ubuntu VM test](https://github.com/tsinghkothari-droid/support-usb/actions/
 The intended virtual disk booted Ubuntu Desktop with an active display manager. QEMU confirmed that the spare virtual disk remained blank.
 The VM was offline. This test does not cover Wi-Fi association or Hermes model authorization.
 
+## Debian installation
+
+The [Debian 13.8 VM run](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48711883085) loaded the
+installer using UEFI and booted the installed target into XFCE. It confirmed that the spare disk stayed unchanged.
+A separate negative run confirmed that a disk identity mismatch stops before any disk writes.
+The run tested the EFI Linux boot path in QEMU. The physical USB boot menu and other desktop selections still need coverage.
+
 ## Remaining gaps
 
 The [RDP integration test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48697789710/job/149689354469)

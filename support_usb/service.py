@@ -27,6 +27,17 @@ INSTALLATION_RECIPES = {
             "Follow the guide to select the Kickstart at boot. The installer checks the machine and disk before erasing.",
         ],
     },
+    "debian": {
+        "installer_url": "https://www.debian.org/distrib/netinst",
+        "guide_url": "https://github.com/tsinghkothari-droid/support-usb/blob/main/docs/DEBIAN-INSTALL.md",
+        "guide_label": "Debian 13 installation guide",
+        "steps": [
+            "Verify the official Debian 13 amd64 netinst image and connect a wired network.",
+            "Capture the intended internal disk on the selected computer.",
+            "Follow the guide to create the private seed, choose a desktop, and prepare the USB image.",
+            "Boot the prepared installer and follow the guide to load the seed. Debian checks the machine and disk before erasing.",
+        ],
+    },
 }
 MANUAL_INSTALLATION_STEPS = [
     "Download the image from the official distribution site.",
