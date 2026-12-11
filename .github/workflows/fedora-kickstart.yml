@@ -1,0 +1,50 @@
+name: Test Fedora Workstation installation
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'usb/Install-Target.py'
+      - 'usb/Fedora-Kickstart.py'
+      - 'tests/install_fedora_vm.py'
+      - '.github/workflows/fedora-kickstart.yml'
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install VM tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gdisk mtools qemu-system-x86 ovmf xorriso
+      - name: Configure KVM on the disposable runner
+        run: |
+          printf '%s\n' 'KERNEL=="kvm", GROUP:="kvm", MODE:="0660"' | sudo tee /etc/udev/rules.d/99-support-usb-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --action=change --sysname-match=kvm --settle
+          sudo usermod --append --groups kvm "$USER"
+          sg kvm -c 'test -r /dev/kvm && test -w /dev/kvm'
+      - name: Fetch the pinned Fedora Everything ISO
+        run: |
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 720 \
+            https://download.fedoraproject.org/pub/fedora/linux/releases/44/Everything/x86_64/iso/Fedora-Everything-netinst-x86_64-44-1.7.iso \
+            -o "$RUNNER_TEMP/fedora.iso"
+          # Fedora 44 signed Everything checksum, verified against Fedora's release key.
+          printf '%s  %s\n' bd285201494dd0ba09b54d05ac707de1401668b8512a573edb5922dcf9d7067e \
+            "$RUNNER_TEMP/fedora.iso" | sha256sum --check
+      - name: Install Fedora and verify the chosen and spare disks
+        run: |
+          # The shell started by sg expands RUNNER_TEMP.
+          # shellcheck disable=SC2016
+          sg kvm -c 'exec python3 tests/install_fedora_vm.py "$RUNNER_TEMP/fedora.iso" --logs artifacts/fedora-test'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: fedora-install-logs
+          path: |
+            artifacts/fedora-test/*.log
+            artifacts/fedora-test/*.png
+          if-no-files-found: ignore
+          retention-days: 14
