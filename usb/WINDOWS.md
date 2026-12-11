@@ -7,8 +7,9 @@ Use a standard local account where possible. Microsoft Entra accounts are not su
 2. Authorize only `controller.pub` using [Microsoft's key setup guide](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement).
    Standard accounts use their `.ssh/authorized_keys`. Administrators use `%ProgramData%\ssh\administrators_authorized_keys`, with the documented ACLs.
 3. Restrict inbound SSH in Windows Firewall to the controller's IP. Do not expose it to the public internet.
-4. Run `Show-Windows-Connection.ps1` in PowerShell. Compare its fingerprint in the owner console.
-5. Pair with platform **Windows**, transport **Existing SSH server**, and the configured username and port.
+4. Open `Show-Windows-Connection.cmd` from the support folder. Compare its fingerprint in the owner console.
+   If the SSH server uses a custom key path, run `Show-Windows-Connection.ps1` with `-HostPublicKey` and the configured Ed25519 public key file.
+5. Choose an address and port from the table that the controller can reach. Pair with platform **Windows**, transport **Existing SSH server**, and the configured username.
 6. When finished, revoke the console session and remove this controller key from the target's authorized keys.
 
 The existing SSH server has no target-side expiry from this prototype. Console leases affect this app only.

@@ -1,14 +1,48 @@
+param(
+    [switch] $NoPause,
+    [string] $HostPublicKey = (Join-Path $env:ProgramData 'ssh\ssh_host_ed25519_key.pub')
+)
+
+function Get-ConnectionEndpoints {
+    param($Listeners, $Adapters)
+    foreach ($listener in $Listeners) {
+        $binding = [System.Net.IPAddress]::Parse($listener.LocalAddress)
+        $wildcard = $binding.Equals([System.Net.IPAddress]::Any) -or $binding.Equals([System.Net.IPAddress]::IPv6Any)
+        foreach ($adapter in $Adapters) {
+            $address = [System.Net.IPAddress]::Parse($adapter.IPAddress)
+            if ([System.Net.IPAddress]::IsLoopback($address) -or $address.IsIPv6LinkLocal) { continue }
+            if ($binding.Equals($address) -or ($wildcard -and $binding.AddressFamily -eq $address.AddressFamily)) {
+                [PSCustomObject]@{
+                    IPAddress = $adapter.IPAddress
+                    Port = $listener.LocalPort
+                    Interface = $adapter.InterfaceAlias
+                }
+            }
+        }
+    }
+}
+
+if ($MyInvocation.InvocationName -eq '.') { return }
+
 $ErrorActionPreference = 'Stop'
-$service = Get-Service -Name sshd -ErrorAction SilentlyContinue
-if (-not $service -or $service.Status -ne 'Running') {
+$service = Get-CimInstance Win32_Service -Filter "Name='sshd'"
+if (-not $service -or $service.State -ne 'Running' -or $service.ProcessId -eq 0) {
     throw 'OpenSSH Server is not running. Follow WINDOWS.md. This script makes no system changes.'
 }
-$hostKey = Join-Path $env:ProgramData 'ssh\ssh_host_ed25519_key.pub'
-if (-not (Test-Path -LiteralPath $hostKey)) { throw 'The Ed25519 public host key was not found.' }
+$listeners = @(Get-NetTCPConnection -OwningProcess $service.ProcessId -State Listen -ErrorAction SilentlyContinue)
+$adapters = @(Get-NetIPAddress -AddressState Preferred)
+$endpoints = @(Get-ConnectionEndpoints -Listeners $listeners -Adapters $adapters |
+    Sort-Object IPAddress, Port -Unique)
+if ($endpoints.Count -eq 0) {
+    throw 'The SSH service has no listener on a usable network address. Check its ListenAddress and your network connection.'
+}
+if (-not (Test-Path -LiteralPath $HostPublicKey -PathType Leaf)) {
+    throw 'The public host key file is missing. Use -HostPublicKey to specify the configured Ed25519 .pub file.'
+}
 Write-Host 'Compare this fingerprint in the owner console:'
-& ssh-keygen.exe -lf $hostKey -E sha256
+& ssh-keygen.exe -lf $HostPublicKey -E sha256
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the public host-key fingerprint.' }
-Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -ne '127.0.0.1' } | Select-Object InterfaceAlias,IPAddress
+$endpoints | Format-Table -AutoSize
 Write-Host 'Choose platform: Windows; connection: Existing SSH server; your configured username and SSH port.'
 Write-Host 'Only the existing SSH configuration determines who can log in. See WINDOWS.md for key setup and removal.'
-Read-Host 'Press Enter to close'
+if (-not $NoPause) { Read-Host 'Press Enter to close' | Out-Null }
