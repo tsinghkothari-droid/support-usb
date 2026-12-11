@@ -19,7 +19,8 @@ sudo sh live/build.sh /var/tmp/support-usb-image
 
 The destination must not exist. The build consumes package versions from the current Debian archives.
 It is not yet a bit-for-bit reproducible build.
-The default includes firmware packages for common Intel, Realtek, and Atheros hardware.
+The default includes firmware packages for common Intel, Realtek, Atheros, MediaTek and Broadcom/Cypress hardware.
+This includes the firmware file for MediaTek MT7601U USB Wi-Fi adapters. Test Wi-Fi on the target before relying on remote access.
 Some firmware is not open source and has its own redistribution terms.
 For a main-only build, use `sudo WITH_FIRMWARE=0 sh live/build.sh /var/tmp/support-usb-main-only`.
 That choice can reduce Wi-Fi support. The product's original source remains MIT licensed.

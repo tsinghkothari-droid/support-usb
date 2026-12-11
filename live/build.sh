@@ -59,6 +59,8 @@ if [ "${WITH_FIRMWARE:-1}" = 1 ]; then
 firmware-iwlwifi
 firmware-realtek
 firmware-atheros
+firmware-mediatek
+firmware-brcm80211
 PACKAGES
 fi
 cp -R "$source_dir/usb/." config/includes.chroot/opt/support-usb/
@@ -103,6 +105,10 @@ chmod 755 config/includes.chroot/etc/skel/Desktop/*.desktop
 lb build
 # Fail packaging if live-build did not carry the custom timeout into the image tree.
 grep -Eq '^set timeout=5$' binary/boot/grub/config.cfg
+if [ "${WITH_FIRMWARE:-1}" = 1 ]; then
+    # The USB Wi-Fi fallback needs its firmware before the computer can get online.
+    test -s chroot/usr/lib/firmware/mediatek/mt7601u.bin
+fi
 # dpkg-query, not the shell, expands these field names.
 # shellcheck disable=SC2016
 chroot chroot /usr/bin/dpkg-query --show --showformat='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > package-manifest.tsv
