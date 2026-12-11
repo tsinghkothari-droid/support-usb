@@ -2,6 +2,8 @@ Support USB development preview: graphical owner console, pinned SSH sessions, A
 
 Download `support-usb-source.zip` for the controller and `support-usb-amd64.iso` for the target's live environment.
 Verify the files against `SHA256SUMS`. Use a GitHub CLI attestation to verify that the release workflow on `main` produced the checksums.
+`recovery-packages.cdx.json` is the CycloneDX inventory of Debian packages in this exact recovery ISO.
+Support USB source and dependencies installed later by other installers are outside this inventory.
 
 ```sh
 gh attestation verify SHA256SUMS --repo tsinghkothari-droid/support-usb \

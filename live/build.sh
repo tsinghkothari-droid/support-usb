@@ -111,6 +111,6 @@ if [ "${WITH_FIRMWARE:-1}" = 1 ]; then
 fi
 # dpkg-query, not the shell, expands these field names.
 # shellcheck disable=SC2016
-chroot chroot /usr/bin/dpkg-query --show --showformat='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' > package-manifest.tsv
+chroot chroot /usr/bin/dpkg-query --show --showformat='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\n' > package-manifest.tsv
 sha256sum live-image-amd64.hybrid.iso >SHA256SUMS
 printf 'Image built. Boot-test it before release. See docs/LIVE-IMAGE.md.\n'
