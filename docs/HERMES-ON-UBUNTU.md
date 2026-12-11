@@ -17,7 +17,8 @@ sudo journalctl -u support-usb-hermes.service -n 80 --no-pager
 
 ## Connect your model account
 
-Use the Hermes model picker to choose a provider and model. Complete its sign-in on the provider's own page.
+Open **Hermes Setup** in Ubuntu Applications and select **Connect model account**.
+Choose a provider and model. Complete its sign-in on the provider's own page.
 For a ChatGPT subscription, select the OpenAI Codex option when prompted.
 Run a test chat after you finish authorization. Provider requirements are in the
 [Hermes provider guide](https://hermesagent.com/docs/integrations/providers).
@@ -30,7 +31,7 @@ sudo support-usb-hermes --tui
 
 ## Open the graphical interface
 
-Open **Hermes** from Ubuntu Applications. The launcher asks for your Ubuntu administrator password if needed.
+Open **Hermes** from Ubuntu Applications. Use **Hermes Setup** to check setup progress or retry. The launcher asks for your Ubuntu administrator password if needed.
 For the terminal interface, open **Hermes Terminal** in the same menu.
 
 Run `sudo support-usb-hermes webapp --no-open` and open the printed link in your browser.

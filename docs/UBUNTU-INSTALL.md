@@ -38,7 +38,9 @@ Use that file as the disk record in step 4. Run the Linux capture in steps 1–3
    Connect Wi-Fi if needed. Remove the seed from the media before sharing it.
 
 With `--with-hermes`, the first boot installs Hermes when the network is available. If setup fails,
-it retries after five minutes. Check progress with `sudo journalctl -u support-usb-hermes-bootstrap -f`.
+it retries after five minutes. Open **Hermes Setup** in Ubuntu Applications to check progress or retry sooner.
+You can also run `python3 /usr/local/bin/support-usb-hermes-desktop setup` from a terminal.
+Check detailed logs with `sudo journalctl -u support-usb-hermes-bootstrap -f`.
 The gateway runs before login once setup completes. Connect your model account in Hermes when ready.
 
 If you selected SSH, Ubuntu installs OpenSSH after first boot when it can reach the package archive.

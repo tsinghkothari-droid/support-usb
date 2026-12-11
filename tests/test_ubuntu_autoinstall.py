@@ -105,6 +105,13 @@ class AutoinstallTests(unittest.TestCase):
             timer = root / "etc/systemd/system/support-usb-hermes-bootstrap.timer"
             service = timer.with_suffix(".service")
             self.assertEqual(install.read_text(), (Path(__file__).parents[1] / "provision/hermes/install.sh").read_text())
+            desktop = root / "usr/local/share/applications/support-usb-hermes-setup.desktop"
+            command = next(line.removeprefix("Exec=") for line in desktop.read_text().splitlines()
+                           if line.startswith("Exec="))
+            python, launcher, mode = command.split()
+            self.assertEqual(python, "/usr/bin/python3")
+            self.assertEqual(mode, "setup")
+            self.assertTrue((root / launcher.lstrip("/")).is_file())
             self.assertIn("OnUnitInactiveSec=5min", timer.read_text())
             self.assertIn("ConditionPathExists=!/var/lib/support-usb-hermes/first-boot-ready", service.read_text())
 

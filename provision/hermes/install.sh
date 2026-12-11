@@ -103,7 +103,7 @@ install -m 0755 "$source_dir/support-usb-hermes" /usr/local/bin/support-usb-herm
 install -m 0755 "$source_dir/support-usb-hermes-desktop" /usr/local/bin/support-usb-hermes-desktop
 install -d -m 0755 /usr/local/share/applications
 install -m 0644 "$source_dir/support-usb-hermes-web.desktop" "$source_dir/support-usb-hermes-terminal.desktop" \
-    /usr/local/share/applications/
+    "$source_dir/support-usb-hermes-setup.desktop" /usr/local/share/applications/
 install -m 0644 "$source_dir/support-usb-hermes.service" /etc/systemd/system/support-usb-hermes.service
 systemctl daemon-reload
 systemctl enable --now support-usb-hermes.service
@@ -111,4 +111,5 @@ curl --fail --silent --show-error --noproxy '*' --retry-connrefused \
     --retry 8 --retry-max-time 45 --max-time 5 http://127.0.0.1:9120/api/status >/dev/null
 systemctl is-active --quiet support-usb-hermes.service
 as_agent "$agent_cli" webapp --status
+touch "$state/first-boot-ready"
 echo 'Hermes gateway is enabled. See docs/HERMES-ON-UBUNTU.md for model sign-in and opening Hermes.'

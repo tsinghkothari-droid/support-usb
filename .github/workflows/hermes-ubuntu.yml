@@ -26,6 +26,9 @@ jobs:
           sudo support-usb-hermes --help >/dev/null
           test -x /usr/local/bin/support-usb-hermes-desktop
           test -r /usr/local/share/applications/support-usb-hermes-web.desktop
+          test -r /usr/local/share/applications/support-usb-hermes-setup.desktop
+          test -f /var/lib/support-usb-hermes/first-boot-ready
+          /usr/bin/python3 /usr/local/bin/support-usb-hermes-desktop status | grep -F 'Hermes is running.'
       - name: Verify repeated setup and a gateway restart
         run: |
           sudo bash provision/hermes/install.sh
