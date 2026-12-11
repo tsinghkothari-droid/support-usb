@@ -73,7 +73,12 @@ foreach ($path in @($profilePath, $sshDir, $authorized)) {
 }
 
 if (-not $ControllerIp) {
-    $ControllerIp = Read-Host 'Enter the support controller IP address'
+    $savedAddress = Join-Path $PSScriptRoot 'controller.ip'
+    if (Test-Path -LiteralPath $savedAddress -PathType Leaf) {
+        $ControllerIp = [IO.File]::ReadAllText($savedAddress).Trim()
+    } else {
+        $ControllerIp = Read-Host 'Enter the support controller IP address'
+    }
 }
 $line = Get-ManagedKeyLine -Key ([IO.File]::ReadAllText($PublicKey)) -Address $ControllerIp
 $present = Test-Path -LiteralPath $authorized
