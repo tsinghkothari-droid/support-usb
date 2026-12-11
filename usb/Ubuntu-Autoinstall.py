@@ -211,11 +211,7 @@ def hermes_stage():
     ]
 
 
-def wifi_network(mac, ssid, password, *, hidden=False):
-    if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", mac):
-        raise ValueError("Enter the Wi-Fi adapter's permanent MAC address")
-    if int(mac[:2], 16) & 1 or mac == "00:00:00:00:00:00":
-        raise ValueError("Enter a unicast Wi-Fi adapter address")
+def wifi_access_point(ssid, password, *, hidden=False):
     if not 1 <= len(ssid.encode("utf-8")) <= 32 or any(not char.isprintable() for char in ssid):
         raise ValueError("Enter the exact Wi-Fi name, up to 32 bytes")
     if not (re.fullmatch(r"[ -~]{8,63}", password) or re.fullmatch(r"[0-9a-fA-F]{64}", password)):
@@ -223,6 +219,19 @@ def wifi_network(mac, ssid, password, *, hidden=False):
     access_point = {"password": password}
     if hidden:
         access_point["hidden"] = True
+    return access_point
+
+
+def wifi_network(mac, ssid, password, *, hidden=False, backups=()):
+    if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", mac):
+        raise ValueError("Enter the Wi-Fi adapter's permanent MAC address")
+    if int(mac[:2], 16) & 1 or mac == "00:00:00:00:00:00":
+        raise ValueError("Enter a unicast Wi-Fi adapter address")
+    points = {}
+    for name, secret, is_hidden in ((ssid, password, hidden), *backups):
+        if name in points:
+            raise ValueError("Enter each Wi-Fi name once")
+        points[name] = wifi_access_point(name, secret, hidden=is_hidden)
     return {
         "version": 2,
         "renderer": "NetworkManager",
@@ -231,7 +240,7 @@ def wifi_network(mac, ssid, password, *, hidden=False):
                 "match": {"macaddress": mac.lower()},
                 "dhcp4": True,
                 "dhcp6": True,
-                "access-points": {ssid: access_point},
+                "access-points": points,
             },
         },
     }
@@ -337,12 +346,21 @@ def main():
     parser.add_argument("--wifi-mac", help="Permanent MAC address of the target Wi-Fi adapter")
     parser.add_argument("--wifi-ssid", help="Exact Wi-Fi network name")
     parser.add_argument("--wifi-hidden", action="store_true", help="Connect to a hidden Wi-Fi network")
+    parser.add_argument("--backup-wifi", action="append", default=[], metavar="SSID",
+                        help="Save another WPA personal network for the same adapter. Repeat for each network.")
+    parser.add_argument("--hidden-backup-wifi", action="append", default=[], metavar="SSID",
+                        help="Save another hidden WPA personal network for the same adapter.")
     parser.add_argument("--with-hermes", action="store_true", help="Install Hermes automatically after Ubuntu boots")
     parser.add_argument("--keep-awake-on-ac", action="store_true", help="Keep Ubuntu awake and running on charger power")
     parser.add_argument("--controller-public-key", type=Path, help="Authorize this Ed25519 public key on first boot")
     args = parser.parse_args()
-    if (args.wifi_mac is None) != (args.wifi_ssid is None) or (args.wifi_hidden and args.wifi_mac is None):
+    backups = [(name, False) for name in args.backup_wifi] + [(name, True) for name in args.hidden_backup_wifi]
+    if ((args.wifi_mac is None) != (args.wifi_ssid is None) or
+            ((args.wifi_hidden or backups) and args.wifi_mac is None)):
         parser.error("Provide both --wifi-mac and --wifi-ssid to configure Wi-Fi.")
+    names = [args.wifi_ssid, *(name for name, _hidden in backups)]
+    if len(names) != len(set(names)):
+        parser.error("Enter each Wi-Fi name once.")
     try:
         if args.output.exists() or args.output.is_symlink():
             raise ValueError("Choose a new output file")
@@ -360,8 +378,11 @@ def main():
         ).strip()
         network = None
         if args.wifi_mac is not None:
-            network = wifi_network(args.wifi_mac, args.wifi_ssid, private_prompt("Wi-Fi password: "),
-                                   hidden=args.wifi_hidden)
+            primary = private_prompt(f"Wi-Fi password for {args.wifi_ssid!r}: ")
+            additional = [(name, private_prompt(f"Wi-Fi password for {name!r}: "), hidden)
+                          for name, hidden in backups]
+            network = wifi_network(args.wifi_mac, args.wifi_ssid, primary,
+                                   hidden=args.wifi_hidden, backups=additional)
         document = seed(record, args.hostname, args.username, password_hash,
                         interactive_network=args.interactive_network, network=network, with_hermes=args.with_hermes,
                         keep_awake_on_ac=args.keep_awake_on_ac,

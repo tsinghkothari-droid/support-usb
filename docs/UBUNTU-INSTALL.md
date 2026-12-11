@@ -21,6 +21,9 @@ Use that file as the disk record in step 4. Run the Linux capture in steps 1–3
    Add `--wifi-mac MAC --wifi-ssid "Network Name"` to save a WPA personal connection. Enter the password at the prompt.
    Use the adapter's permanent address from `ethtool -P INTERFACE`. The network name is case-sensitive.
    Add `--wifi-hidden` for a hidden network. Add `--interactive-network` to choose or change Wi-Fi in the installer.
+   Add `--backup-wifi "Backup Name"` for each additional approved network with the same adapter.
+   Use `--hidden-backup-wifi "Backup Name"` for a hidden network. Enter each password at its prompt.
+   NetworkManager can use the saved profiles before desktop login.
    Leave the network options out for offline installation.
    Add `--with-hermes` to start [Hermes setup](HERMES-ON-UBUNTU.md) automatically on the first boot.
    Add `--keep-awake-on-ac` for a laptop that should stay online while connected to a charger.
