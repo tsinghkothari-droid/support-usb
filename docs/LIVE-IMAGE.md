@@ -19,7 +19,8 @@ sudo sh live/build.sh /var/tmp/support-usb-image
 
 The destination must not exist. The build consumes package versions from the current Debian archives.
 It is not yet a bit-for-bit reproducible build.
-The default includes firmware packages for common Intel, Realtek, and Atheros hardware.
+The default includes firmware packages for common Intel, Realtek, Atheros, MediaTek and Broadcom/Cypress hardware.
+This includes the firmware file for MediaTek MT7601U USB Wi-Fi adapters. Test Wi-Fi on the target before relying on remote access.
 Some firmware is not open source and has its own redistribution terms.
 For a main-only build, use `sudo WITH_FIRMWARE=0 sh live/build.sh /var/tmp/support-usb-main-only`.
 That choice can reduce Wi-Fi support. The product's original source remains MIT licensed.
@@ -97,7 +98,7 @@ The recipe follows the [Debian Live Manual](https://live-team.pages.debian.net/l
 ## Build workflow and retries
 
 The manual **Build and test live image** workflow retains the ISO before testing it as a CD and as USB storage under BIOS and UEFI.
-It publishes from `main` when the owner selects `publish` and the live image, controller, Ubuntu installation, and Hermes checks all pass.
+It publishes from `main` when the owner selects `publish` and the live image, controller, Ubuntu, Fedora, and Hermes checks all pass.
 For a test-only correction, `reuse_run_id` can retrieve a previous image from this workflow on `main`.
 The workflow verifies artifact checksums and rejects reuse when any live-image input file changed.
 `image-build.json` records the original image commit and input hashes. The source archive contains the release checkout.

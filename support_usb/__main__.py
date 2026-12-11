@@ -7,6 +7,7 @@ import threading
 import webbrowser
 
 from .state import Store
+from .transport import host_address
 
 
 def open_when_ready(server, url, stopped):
@@ -29,6 +30,7 @@ def main():
     commands.add_parser("public-key", help="Show the public controller key")
     export = commands.add_parser("export-usb", help="Create a support folder; never formats a drive")
     export.add_argument("destination")
+    export.add_argument("--controller-ip", type=host_address, help="Prefill this IPv4 or IPv6 address on the target")
     args = parser.parse_args()
     if args.action == "serve" and not 1 <= args.port <= 65535:
         parser.error("Choose a port from 1 to 65535.")
@@ -49,6 +51,8 @@ def main():
         for name in ("__init__.py", "transport.py", "process.py", "guard.py", "diagnostics.py"):
             shutil.copy2(Path(__file__).with_name(name), package / name)
         (destination/"controller.pub").write_text(store.ensure_identity()+"\n")
+        if args.controller_ip:
+            (destination/"controller.ip").write_text(args.controller_ip + "\n")
         from .catalog import CATALOG
         (destination/"distributions.json").write_text(json.dumps(CATALOG,indent=2)+"\n")
         print(f"Support files exported to {destination}. No disk was formatted.")

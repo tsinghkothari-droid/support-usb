@@ -77,7 +77,7 @@ jobs:
       - run: docker build -f tests/Dockerfile -t support-usb-lifecycle .
       - run: docker run -d --name session-test --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock support-usb-lifecycle
       - name: Prepare public-key support bundle
-        run: docker exec session-test python3 -m support_usb --state /root/controller-state export-usb /opt/support-usb-kit
+        run: docker exec session-test python3 -m support_usb --state /root/controller-state export-usb /opt/support-usb-kit --controller-ip 127.0.0.1
       - name: Check actual session start, stop, and expiry
         run: docker exec -e SUPPORT_USB_DISPOSABLE_TEST=1 session-test python3 tests/integration_session.py
       - name: Verify installed Ubuntu SSH provisioning and login
