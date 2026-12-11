@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - 'provision/hermes/**'
+      - 'usb/Ubuntu-Autoinstall.py'
+      - 'tests/install_hermes_first_boot.sh'
       - '.github/workflows/hermes-ubuntu.yml'
 permissions:
   contents: read
@@ -16,9 +18,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install Hermes and verify the gateway
+      - name: Verify automatic first-boot retry and start the gateway
+        run: bash tests/install_hermes_first_boot.sh
+      - name: Verify the gateway and desktop launcher
         run: |
-          sudo bash provision/hermes/install.sh
           sudo systemctl is-enabled --quiet support-usb-hermes.service
           test "$(sudo systemctl show support-usb-hermes.service -p User --value)" = support-usb-hermes
           test "$(sudo systemctl show support-usb-hermes.service -p NoNewPrivileges --value)" = yes
@@ -36,4 +39,6 @@ jobs:
           curl --fail --silent --show-error --retry-connrefused --retry 8 --retry-max-time 45 --max-time 5 http://127.0.0.1:9120/api/status >/dev/null
       - name: Read service logs on failure
         if: failure()
-        run: sudo journalctl -u support-usb-hermes.service -n 80 --no-pager
+        run: |
+          sudo systemctl list-timers --all 'support-usb*'
+          sudo journalctl -u support-usb-hermes-bootstrap.service -u support-usb-hermes.service -n 140 --no-pager
