@@ -59,6 +59,13 @@ The write replaces the selected drive's partition layout. The script reads back 
 The writer passed a full-image write and raw read-back on a disposable macOS virtual disk.
 Physical USB writing and booting with this writer still need hardware tests.
 
+### Write the recovery USB from Windows
+
+Verify the signed checksums and source archive as described in the release notes. Extract the archive onto the Windows system drive.
+Right-click **Write-Windows-Recovery-USB.cmd** in the extracted source's `usb` folder and select **Run as administrator**.
+Enter the ISO path, close applications using the USB, and confirm its disk number in the writer.
+Windows locks the selected volumes while the writer replaces and checks the data. Use **Safely Remove Hardware** after it succeeds.
+
 The owner console runs on a separate computer. A trusted VPN can provide reachability across networks.
 Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall exception.
 
