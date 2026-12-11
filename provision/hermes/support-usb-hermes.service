@@ -16,7 +16,7 @@ NoNewPrivileges=yes
 UMask=0077
 PrivateTmp=yes
 ProtectSystem=full
-Restart=on-failure
+Restart=always
 RestartSec=10s
 
 [Install]

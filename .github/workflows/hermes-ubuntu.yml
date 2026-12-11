@@ -45,11 +45,23 @@ jobs:
           assert "Hermes web gateway responds on loopback." in health
           print(health, end="")
           PY
-      - name: Verify repeated setup and a gateway restart
+      - name: Verify repeated setup and automatic gateway recovery
         run: |
           sudo bash provision/hermes/install.sh
-          sudo systemctl restart support-usb-hermes.service
+          unit=support-usb-hermes.service
+          previous_restarts=$(systemctl show "$unit" -p NRestarts --value)
+          test "$(systemctl show "$unit" -p Restart --value)" = always
+          sudo systemctl kill --kill-whom=main --signal=TERM "$unit"
+          for attempt in {1..30}; do
+            current_restarts=$(systemctl show "$unit" -p NRestarts --value)
+            if (( current_restarts > previous_restarts )); then
+              break
+            fi
+            sleep 1
+          done
+          test "$current_restarts" -gt "$previous_restarts"
           curl --fail --silent --show-error --retry-connrefused --retry 8 --retry-max-time 45 --max-time 5 http://127.0.0.1:9120/api/status >/dev/null
+          systemctl is-active --quiet "$unit"
       - name: Read service logs on failure
         if: failure()
         run: |
