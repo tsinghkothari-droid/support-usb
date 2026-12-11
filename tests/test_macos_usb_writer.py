@@ -45,6 +45,22 @@ class MacUsbWriterTests(unittest.TestCase):
             self.assertIn("other than USB", rejected["disk4"])
             self.assertTrue({"disk2", "disk7"}.isdisjoint(rejected))
 
+    def test_usb_disappearance_does_not_hide_other_disks(self):
+        def diskutil(action, *_):
+            if action == "list":
+                return {"WholeDisks": ["disk4", "disk5"]}
+            if _[-1] == "disk4":
+                raise subprocess.CalledProcessError(1, "diskutil")
+            return {"DeviceIdentifier": "disk5", "WholeDisk": True, "Internal": False,
+                    "BusProtocol": "USB", "WritableMedia": True, "DeviceTreePath": "usb/disk5",
+                    "MediaName": "Second disk", "TotalSize": 4096, "DeviceBlockSize": 512}
+
+        lookup = WRITER["external_usb_disks"]
+        with patch.dict(lookup.__globals__, startup_disks=lambda: {"disk0"}, diskutil_plist=diskutil):
+            rejected = {}
+            self.assertEqual(set(lookup(rejected)), {"disk5"})
+            self.assertIn("disappeared", rejected["disk4"])
+
     def test_read_back_must_match_the_verified_iso(self):
         data = b"Support USB fixture" * 4096
         digest = sha256(data).hexdigest()

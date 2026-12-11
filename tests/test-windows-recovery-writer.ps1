@@ -31,6 +31,20 @@ $tooSmall = @(Get-UsbAvailability -Disks $mounted -StartupDisk 0 -ImageSize 5000
 if ($tooSmall[0].Available -or $tooSmall[0].Status -notmatch 'does not fit') {
     throw 'Preflight failed to check image size.'
 }
+
+$script:readyScanCount = 0
+function Get-Disk {
+    $script:readyScanCount++
+    if ($script:readyScanCount -ge 2) { $mounted[4] }
+}
+try {
+    $delayed = @(Wait-UsbAvailability -StartupDisk 0 -ImageSize 4096 -WaitSeconds 3)
+    if ($script:readyScanCount -ne 2 -or $delayed.Count -ne 1 -or -not $delayed[0].Available) {
+        throw 'The preflight did not wait for the delayed USB disk.'
+    }
+} finally {
+    Remove-Item Function:Get-Disk
+}
 Write-Host 'PASS Windows USB preflight reports policy and size checks without opening raw disks.'
 
 $volumePath = '\\?\Volume{a66babec-309d-11e9-971d-806e6f6e6963}\'

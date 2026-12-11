@@ -1,7 +1,8 @@
 param(
     [string] $Iso,
     [string] $Checksums,
-    [switch] $List
+    [switch] $List,
+    [ValidateRange(0, 2147483647)] [int] $WaitSeconds = 0
 )
 
 function Get-UsbDiskIssue {
@@ -44,6 +45,22 @@ function Get-UsbAvailability {
             Available = -not $issue
             Status = if ($issue) { $issue } else { 'Available' }
         }
+    }
+}
+
+function Wait-UsbAvailability {
+    param([int] $StartupDisk, [nullable[long]] $ImageSize, [int] $WaitSeconds)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $waiting = $false
+    while ($true) {
+        $results = @(Get-UsbAvailability -Disks (Get-Disk) -StartupDisk $StartupDisk -ImageSize $ImageSize)
+        $remaining = $WaitSeconds - $timer.Elapsed.TotalSeconds
+        if (($results | Where-Object Available) -or $remaining -le 0) { return $results }
+        if (-not $waiting) {
+            Write-Host "Waiting up to $WaitSeconds seconds for a USB disk to become ready."
+            $waiting = $true
+        }
+        Start-Sleep -Milliseconds ([int][Math]::Min(1000, $remaining * 1000))
     }
 }
 
@@ -150,6 +167,7 @@ function Write-RecoveryImage {
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 $ErrorActionPreference = 'Stop'
+if ($WaitSeconds -and -not $List) { throw 'Use -WaitSeconds with -List.' }
 if ($List) {
     $startup = Get-Partition -DriveLetter $env:SystemDrive.Substring(0, 1)
     if (-not $startup) { throw 'Could not identify the Windows startup disk.' }
@@ -159,7 +177,7 @@ if ($List) {
         if ($file.PSIsContainer) { throw 'Select an ISO file for the size check.' }
         $imageSize = $file.Length
     }
-    $results = @(Get-UsbAvailability -Disks (Get-Disk) -StartupDisk $startup.DiskNumber -ImageSize $imageSize)
+    $results = @(Wait-UsbAvailability -StartupDisk $startup.DiskNumber -ImageSize $imageSize -WaitSeconds $WaitSeconds)
     if (-not $results) {
         Write-Host 'No external USB disk was detected. Check the connection or try another USB port.'
         exit 1

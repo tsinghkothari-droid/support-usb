@@ -10,6 +10,7 @@ import re
 import stat
 import subprocess
 import sys
+import time
 
 
 DISKUTIL = "/usr/sbin/diskutil"
@@ -38,7 +39,12 @@ def external_usb_disks(rejected=None):
     for identifier in disks["WholeDisks"]:
         if identifier in startup or not re.fullmatch(r"disk[0-9]+", identifier):
             continue
-        info = diskutil_plist("info", "-plist", identifier)
+        try:
+            info = diskutil_plist("info", "-plist", identifier)
+        except (OSError, subprocess.SubprocessError):
+            if rejected is not None:
+                rejected[identifier] = "The disk disappeared or macOS could not read its identity."
+            continue
         reason = None
         if info.get("DeviceIdentifier") != identifier or info.get("WholeDisk") is not True or info.get("Internal") is not False:
             reason = "Could not confirm a whole external disk."
@@ -184,30 +190,43 @@ def image_fits(image_size, size, block_size):
     return block_size > 0 and 0 < image_size <= size and image_size % block_size == 0 and size % block_size == 0
 
 
-def list_usb_disks(usb_disks, image_path):
+def list_usb_disks(usb_disks, image_path, wait_seconds=0):
     image_size = image_path.stat().st_size if image_path else None
-    rejected = {}
-    disks = usb_disks(rejected)
-    available = False
-    for name, (model, size, block_size, _) in disks.items():
-        if image_size is not None and not image_fits(image_size, size, block_size):
-            rejected[name] = "The image does not fit the disk or its block size."
-            continue
+    deadline = time.monotonic() + wait_seconds
+    waiting = False
+    while True:
+        rejected = {}
+        available = {}
+        for name, (model, size, block_size, _) in usb_disks(rejected).items():
+            if image_size is not None and not image_fits(image_size, size, block_size):
+                rejected[name] = "The image does not fit the disk or its block size."
+            else:
+                available[name] = (model, size)
+        remaining = deadline - time.monotonic()
+        if available or remaining <= 0:
+            break
+        if not waiting:
+            print(f"Waiting up to {wait_seconds} seconds for a USB disk to become ready.", flush=True)
+            waiting = True
+        time.sleep(min(1, remaining))
+    for name, (model, size) in available.items():
         print(f"{name}  {model}  {size / 1_000_000_000:.2f} GB  Available")
-        available = True
     for name, reason in rejected.items():
         print(f"{name}  {reason}")
-    if not disks and not rejected:
+    if not available and not rejected:
         print("No external USB disk was detected. Check the connection or try another USB port.")
-    return available
+    return bool(available)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", nargs="?", type=Path)
     parser.add_argument("--list", action="store_true", help="Check USB availability without opening a disk for writing")
+    parser.add_argument("--wait", type=int, default=0, metavar="SECONDS", help="Wait for a USB disk in list mode")
     parser.add_argument("--checksums", type=Path, help="The verified release SHA256SUMS file")
     args = parser.parse_args()
+    if args.wait < 0 or (args.wait and not args.list):
+        parser.error("Use --wait with --list and choose a nonnegative number of seconds")
     macos = sys.platform == "darwin"
     if not macos and sys.platform != "linux":
         parser.error("Run this on macOS or Linux from the verified Support USB source bundle")
@@ -216,7 +235,7 @@ def main():
     usb_disks = external_usb_disks if macos else linux_usb_disks
     try:
         if args.list:
-            return 0 if list_usb_disks(usb_disks, args.iso) else 1
+            return 0 if list_usb_disks(usb_disks, args.iso, args.wait) else 1
         manifest = args.checksums or args.iso.with_name("SHA256SUMS")
         expected = expected_checksum(manifest, args.iso.name)
         with args.iso.open("rb") as image:
