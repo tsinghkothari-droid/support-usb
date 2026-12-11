@@ -1,0 +1,57 @@
+from hashlib import sha256
+from pathlib import Path
+import runpy
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+
+WRITER = runpy.run_path(Path(__file__).resolve().parents[1] / "usb" / "Write-Recovery-USB.py")
+
+
+class MacUsbWriterTests(unittest.TestCase):
+    def test_only_writable_nonstartup_external_usb_disks_are_listed(self):
+        def disk(identifier, **overrides):
+            return {
+                "DeviceIdentifier": identifier, "WholeDisk": True, "Internal": False,
+                "BusProtocol": "USB", "WritableMedia": True, "DeviceTreePath": f"usb/{identifier}",
+                "MediaName": "USB fixture", "TotalSize": 4_000_000_000, "DeviceBlockSize": 512,
+            } | overrides
+
+        def plist(action, option, *device):
+            if action == "list":
+                self.assertEqual(device, ("external", "physical"))
+                return {"WholeDisks": ["disk1", "disk2", "disk4", "disk5", "disk6", "disk7", "disk8s1"]}
+            return {
+                "/": {"ParentWholeDisk": "disk7", "APFSPhysicalStores": [{"APFSPhysicalStore": "disk2s1"}]},
+                "disk2s1": {"ParentWholeDisk": "disk2"},
+                "disk1": disk("disk1", Internal=True),
+                "disk4": disk("disk4", BusProtocol="Thunderbolt"),
+                "disk5": disk("disk5", WritableMedia=False),
+                "disk6": disk("disk6"),
+            }[device[0]]
+
+        lookup = WRITER["external_usb_disks"]
+        with patch.dict(lookup.__globals__, diskutil_plist=plist):
+            self.assertEqual(lookup(), {"disk6": ("USB fixture", 4_000_000_000, 512, "usb/disk6")})
+
+    def test_read_back_must_match_the_verified_iso(self):
+        data = b"Support USB fixture" * 4096
+        digest = sha256(data).hexdigest()
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "support-usb-amd64.iso"
+            source.write_bytes(data)
+            output = Path(directory) / "device-fixture"
+            output.write_bytes(b"\xff" * (len(data) + 512))
+            manifest = Path(directory) / "SHA256SUMS"
+            manifest.write_text(f"{digest}  {source.name}\n")
+            self.assertEqual(WRITER["expected_checksum"](manifest, source.name), digest)
+            with source.open("rb") as image, output.open("r+b", buffering=0) as mock_disk:
+                WRITER["write_image"](image, mock_disk, len(data), digest)
+                with self.assertRaisesRegex(OSError, "Read-back verification failed"):
+                    WRITER["write_image"](image, mock_disk, len(data), "0" * 64)
+            self.assertEqual(output.read_bytes(), data + b"\xff" * 512)
+
+
+if __name__ == "__main__":
+    unittest.main()

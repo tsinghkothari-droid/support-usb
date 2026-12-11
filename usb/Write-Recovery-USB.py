@@ -1,0 +1,142 @@
+"""Write a verified recovery ISO to an explicitly selected external USB on macOS."""
+
+import argparse
+from hashlib import sha256
+import os
+from pathlib import Path
+import plistlib
+import re
+import stat
+import subprocess
+import sys
+
+
+DISKUTIL = "/usr/sbin/diskutil"
+CHUNK_SIZE = 4 * 1024 * 1024
+
+
+def diskutil_plist(*args):
+    return plistlib.loads(subprocess.check_output([DISKUTIL, *args], timeout=20))
+
+
+def startup_disks():
+    info = diskutil_plist("info", "-plist", "/")
+    whole = {info["ParentWholeDisk"]}
+    for store in info.get("APFSPhysicalStores", []):
+        physical = diskutil_plist("info", "-plist", store["APFSPhysicalStore"])
+        whole.add(physical["ParentWholeDisk"])
+    if not all(re.fullmatch(r"disk[0-9]+", disk) for disk in whole):
+        raise ValueError("Could not identify the startup disks")
+    return whole
+
+
+def external_usb_disks():
+    startup = startup_disks()
+    disks = diskutil_plist("list", "-plist", "external", "physical")
+    result = {}
+    for identifier in disks["WholeDisks"]:
+        if identifier in startup or not re.fullmatch(r"disk[0-9]+", identifier):
+            continue
+        info = diskutil_plist("info", "-plist", identifier)
+        if (info.get("DeviceIdentifier") != identifier or info.get("WholeDisk") is not True
+                or info.get("Internal") is not False or info.get("BusProtocol") != "USB"
+                or info.get("WritableMedia") is not True or not info.get("DeviceTreePath")):
+            continue
+        result[identifier] = (info["MediaName"], info["TotalSize"], info["DeviceBlockSize"], info["DeviceTreePath"])
+    return result
+
+
+def expected_checksum(manifest, filename):
+    matches = []
+    for line in manifest.read_text().splitlines():
+        match = re.fullmatch(r"([0-9a-fA-F]{64}) [ *](.+)", line)
+        if match and match[2] == filename:
+            matches.append(match[1].lower())
+    if len(matches) != 1:
+        raise ValueError(f"The checksum file must contain one entry for {filename}")
+    return matches[0]
+
+
+def digest_bytes(stream, length):
+    digest = sha256()
+    while length:
+        data = stream.read(min(length, CHUNK_SIZE))
+        if not data:
+            raise OSError("The device returned fewer bytes than expected")
+        digest.update(data)
+        length -= len(data)
+    return digest.hexdigest()
+
+
+def write_image(image, device, size, expected):
+    image.seek(0)
+    device.seek(0)
+    remaining = size
+    while remaining:
+        data = image.read(min(CHUNK_SIZE, remaining))
+        if not data:
+            raise OSError("The source image ended before all bytes were written")
+        view = memoryview(data)
+        while view:
+            written = device.write(view)
+            if not written:
+                raise OSError("The USB drive stopped accepting writes")
+            view = view[written:]
+        remaining -= len(data)
+    os.fsync(device.fileno())
+    device.seek(0)
+    if digest_bytes(device, size) != expected:
+        raise OSError("Read-back verification failed. Rewrite the USB before using it")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("iso", type=Path)
+    parser.add_argument("--checksums", type=Path, help="The verified release SHA256SUMS file")
+    args = parser.parse_args()
+    if sys.platform != "darwin" or os.geteuid() != 0:
+        parser.error("Run this on macOS with sudo from the verified Support USB source bundle")
+    try:
+        manifest = args.checksums or args.iso.with_name("SHA256SUMS")
+        expected = expected_checksum(manifest, args.iso.name)
+        with args.iso.open("rb") as image:
+            source = os.fstat(image.fileno())
+            image.seek(16 * 2048)
+            if not stat.S_ISREG(source.st_mode) or image.read(7) != b"\x01CD001\x01":
+                raise ValueError("Select a recovery ISO file")
+            image.seek(0)
+            print("Checking the recovery image against SHA256SUMS…", flush=True)
+            if digest_bytes(image, source.st_size) != expected:
+                raise ValueError("The recovery ISO does not match its checksum")
+            disks = external_usb_disks()
+            if not disks:
+                raise ValueError("No writable external USB disk was detected")
+            for name, (model, size, _, _) in disks.items():
+                print(f"{name}  {model}  {size / 1_000_000_000:.2f} GB")
+            name = input("External USB disk to replace: ").strip()
+            if name not in disks:
+                raise ValueError("Select a whole disk from the external USB list")
+            model, size, block_size, _ = disks[name]
+            if source.st_size > size or block_size <= 0 or source.st_size % block_size:
+                raise ValueError("The ISO does not fit this USB disk or its block size")
+            if input(f"Type ERASE {name} to replace all files on {model}: ") != f"ERASE {name}":
+                raise ValueError("USB replacement was cancelled")
+            if external_usb_disks().get(name) != disks[name]:
+                raise ValueError("The selected USB changed. Start again and confirm the current disk")
+            subprocess.run([DISKUTIL, "unmountDisk", name], check=True, timeout=30)
+            raw = Path("/dev") / f"r{name}"
+            descriptor = os.open(raw, os.O_RDWR | os.O_EXCL | os.O_NOFOLLOW)
+            with os.fdopen(descriptor, "r+b", buffering=0) as device:
+                if (not stat.S_ISCHR(os.fstat(device.fileno()).st_mode)
+                        or external_usb_disks().get(name) != disks[name]):
+                    raise ValueError("The selected USB changed before writing")
+                print("Writing and verifying the USB. Keep it connected…", flush=True)
+                write_image(image, device, source.st_size, expected)
+            subprocess.run([DISKUTIL, "eject", name], check=True, timeout=30)
+    except (EOFError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"USB preparation stopped: {error}\n")
+    print("The recovery USB passed read-back verification and was ejected.")
+
+
+if __name__ == "__main__":
+    main()
