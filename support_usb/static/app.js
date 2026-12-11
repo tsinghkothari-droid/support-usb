@@ -5,6 +5,11 @@ let selected = null, snapshot = { devices: [], jobs: [], catalog: [], audit: [] 
 const fragment = new URLSearchParams(location.hash.slice(1));
 if (fragment.has("token")) { token = fragment.get("token"); sessionStorage.setItem("support-usb-token", token); history.replaceState(null, "", location.pathname); }
 function element(tag, text, className) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (className) e.className = className; return e; }
+function externalLink(text, url) {
+  const link = element("a", text);
+  link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
+  return link;
+}
 function message(text, error = false) { $("message").textContent = text; $("message").className = error ? "error" : ""; $("message").hidden = false; }
 async function api(path, body) {
   const response = await fetch("/api/" + path, { method: body === undefined ? "GET" : "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -50,9 +55,25 @@ function render() {
   for (const distro of snapshot.catalog) {
     const card = element("article", undefined, "distro");
     card.append(element("div", distro.name[0], "distro-icon"), element("h3", distro.name), element("span", distro.desktop, "muted"), element("p", distro.description));
-    for (const [text, url] of [["Download ↗", distro.url], ["Verify ↗", distro.verify]]) { const link = element("a", text); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; card.append(link); }
+    card.append(externalLink("Download ↗", distro.url), externalLink("Verify ↗", distro.verify));
     const plan = element("button", "Create a plan"); plan.disabled = !device?.active;
-    plan.onclick = async () => { try { const result = await api("devices/" + selected + "/plans/" + distro.id, {}); $("plan").textContent = result.distribution.name + " → " + result.device_label + "\n\n" + result.next_steps.map((s, i) => (i + 1) + ". " + s).join("\n") + "\n\n" + result.limitation; $("plan").hidden = false; $("plan").scrollIntoView({block: "nearest"}); } catch (e) { message(e.message, true); } };
+    plan.onclick = async () => {
+      const target = selected;
+      try {
+        const result = await api("devices/" + target + "/plans/" + distro.id, {});
+        if (selected !== target) return;
+        const panel = $("plan");
+        const steps = element("ol");
+        for (const step of result.next_steps) steps.append(element("li", step));
+        const links = element("div", undefined, "button-row");
+        links.append(externalLink("Download installer ↗", result.installer_url),
+                     externalLink("Verify installer ↗", distro.verify));
+        if (result.guide_url) links.append(externalLink(result.guide_label + " ↗", result.guide_url));
+        panel.replaceChildren(element("h2", result.distribution.name + " on " + result.device_label), steps, links);
+        panel.hidden = false;
+        panel.scrollIntoView({block: "nearest"});
+      } catch (e) { message(e.message, true); }
+    };
     card.append(plan); $("catalog").append(card);
   }
   $("audit").replaceChildren();

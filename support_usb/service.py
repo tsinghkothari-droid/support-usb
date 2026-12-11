@@ -3,6 +3,39 @@ from . import catalog, transport
 from .diagnostics import diagnostic
 
 
+INSTALLATION_RECIPES = {
+    "ubuntu": {
+        "installer_url": "https://releases.ubuntu.com/24.04/ubuntu-24.04.4-desktop-amd64.iso",
+        "guide_url": "https://github.com/tsinghkothari-droid/support-usb/blob/main/docs/UBUNTU-INSTALL.md",
+        "guide_label": "Ubuntu Desktop 24.04 installation guide",
+        "steps": [
+            "Verify and write the official Ubuntu Desktop 24.04 amd64 installer to a separate USB.",
+            "Capture the intended internal disk on the selected computer.",
+            "Follow the guide to prepare the private Ubuntu seed. Choose Wi-Fi or Hermes setup if needed.",
+            "Boot the installer with the seed and review the installer’s erase confirmation.",
+        ],
+    },
+    "fedora": {
+        "installer_url": ("https://download.fedoraproject.org/pub/fedora/linux/releases/44/Everything/x86_64/iso/"
+                          "Fedora-Everything-netinst-x86_64-44-1.7.iso"),
+        "guide_url": "https://github.com/tsinghkothari-droid/support-usb/blob/main/docs/FEDORA-INSTALL.md",
+        "guide_label": "Fedora 44 Workstation installation guide",
+        "steps": [
+            "Verify and write the Fedora 44 Everything amd64 network installer to a separate USB.",
+            "Connect wired Ethernet and capture the intended internal disk on the selected computer.",
+            "Generate the private Kickstart and put it on a separate FAT volume named SUPPORTKS.",
+            "Follow the guide to select the Kickstart at boot. The installer checks the machine and disk before erasing.",
+        ],
+    },
+}
+MANUAL_INSTALLATION_STEPS = [
+    "Download the image from the official distribution site.",
+    "Verify its signature and checksum using the official instructions.",
+    "Write the image to a separate USB with a compatible image writer.",
+    "Boot the installer and explicitly select the installation disk.",
+]
+
+
 class Service:
     def __init__(self, store, runner=transport.execute):
         self.store = store
@@ -63,11 +96,12 @@ class Service:
     def installation_plan(self, device_id, distribution_id):
         device = self.store.device(device_id, require_active=True)
         distro = catalog.distribution(distribution_id)
+        recipe = INSTALLATION_RECIPES.get(distribution_id)
         self.store.record("install_plan_created", device_id, {"distribution": distribution_id})
         return {"device_id": device_id, "device_label": device["label"], "host_fingerprint": device["fingerprint"],
                 "distribution": distro, "state": "planning_only", "writes_disk": False,
-                "next_steps": ["Download the image from the official distribution site.",
-                               "Verify its signature and checksum using the linked official instructions.",
-                               "Copy it to a separately prepared Ventoy drive.",
-                               "Boot that image and explicitly select the installation disk."],
-                "limitation": "This prototype does not partition disks or automate distribution installation."}
+                "next_steps": list(recipe["steps"] if recipe else MANUAL_INSTALLATION_STEPS),
+                "installer_url": recipe["installer_url"] if recipe else distro["url"],
+                "guide_url": recipe["guide_url"] if recipe else None,
+                "guide_label": recipe["guide_label"] if recipe else None,
+                "limitation": "Complete these steps on the selected computer using the installer."}
