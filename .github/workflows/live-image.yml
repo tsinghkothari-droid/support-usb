@@ -133,8 +133,11 @@ jobs:
   release-hermes:
     if: inputs.publish
     uses: ./.github/workflows/hermes-ubuntu.yml
+  release-debian:
+    if: inputs.publish
+    uses: ./.github/workflows/debian-preseed.yml
   publish:
-    needs: [image, boot, release-controller, release-ubuntu, release-fedora, release-hermes]
+    needs: [image, boot, release-controller, release-ubuntu, release-fedora, release-hermes, release-debian]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
