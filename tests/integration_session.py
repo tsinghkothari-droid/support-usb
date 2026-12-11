@@ -37,6 +37,9 @@ def main():
     declined = run(*start, input_text="127.0.0.1\n\nn\n")
     assert "Session cancelled" in declined
     assert not Path("/run/support-usb-session").exists()
+    invalid = subprocess.run(start, input="not-an-address\n\ny\n", text=True, capture_output=True)
+    assert invalid.returncode == 2 and "Enter the controller's IPv4 or IPv6 address." in invalid.stderr
+    assert not Path("/run/support-usb-session").exists()
     output = run(*start, input_text="127.0.0.1\n\ny\n")
     card = json.loads(output[output.index("{\n"):])
     assert card["mode"] == "diagnostics"
