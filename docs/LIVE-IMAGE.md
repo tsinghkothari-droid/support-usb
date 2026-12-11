@@ -36,7 +36,9 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
 5. Use the target's firmware boot menu to boot the image. Connect Wi-Fi through the desktop network menu.
    The image's default boot entry starts after five seconds.
 6. Open **Start support session**. Select the exported `controller.pub` if prompted.
-7. Enter the controller's reachable IP. Choose the access mode. Compare the fingerprint in the owner console.
+7. Enter the controller's reachable IP and choose the access mode.
+   In the owner console, open **Pair a computer** and paste the target's JSON into **Use a connection card**.
+   Read the host key, compare the fingerprint with the target, and approve the pairing.
 8. Open **Stop support session** when finished. Powering off the live environment also ends access.
 
 ### Write the recovery USB from macOS or Linux
@@ -117,7 +119,7 @@ The recipe follows the [Debian Live Manual](https://live-team.pages.debian.net/l
 ## Build workflow and retries
 
 The manual **Build and test live image** workflow retains the ISO before testing it as a CD and as USB storage under BIOS and UEFI.
-It publishes from `main` when the owner selects `publish` and the live image, controller, Ubuntu, Fedora, and Hermes checks all pass.
+It publishes from `main` when the owner selects `publish` and the live image, controller, Ubuntu, Debian, Fedora, and Hermes checks all pass.
 For a test-only correction, `reuse_run_id` can retrieve a previous image from this workflow on `main`.
 The workflow verifies artifact checksums and rejects reuse when any live-image input file changed.
 `image-build.json` records the original image commit and input hashes. The source archive contains the release checkout.

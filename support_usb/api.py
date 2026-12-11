@@ -1,8 +1,12 @@
 """Loopback-only owner console. Remote machines connect through pinned SSH."""
 from contextlib import asynccontextmanager
+from ipaddress import ip_address
+from math import isfinite
 from pathlib import Path
 import secrets
 import subprocess
+import time
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -31,6 +35,26 @@ class Pair(Scan):
     mode: str = "assisted"
     minutes: int = Field(default=30, ge=1, le=120)
     local_hostname: str = Field(default="", max_length=RECONNECT_HOSTNAME_MAX_LENGTH)
+
+
+class ConnectionCard(BaseModel):
+    addresses: str = Field(min_length=1, max_length=4096)
+    fingerprint: str = Field(pattern=r"^SHA256:[A-Za-z0-9+/]{43}$")
+
+
+class LinuxConnectionCard(ConnectionCard):
+    port: Literal[22222]
+    username: Literal["root"]
+    transport: Literal["session"]
+    mode: Literal["diagnostics", "assisted"]
+    expires: float
+
+
+class WindowsConnectionCard(ConnectionCard):
+    platform: Literal["windows"]
+    transport: Literal["ssh"]
+    port: int = Field(ge=1, le=65535)
+    username: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_.@\\-]{0,63}$")
 
 
 class Command(BaseModel):
@@ -114,6 +138,35 @@ def create_app(store, runner=transport.execute):
     def controller_key():
         key = store.ensure_identity()
         return {"public_key": key, "fingerprint": transport.fingerprint(key)}
+
+    @app.post("/api/connection-card", dependencies=auth)
+    def connection_card(card: LinuxConnectionCard | WindowsConnectionCard):
+        if isinstance(card, LinuxConnectionCard):
+            now = time.time()
+            if not isfinite(card.expires) or card.expires <= now:
+                raise ValueError("This support session has expired. Start a new session on the target.")
+            mode = card.mode
+            minutes = max(1, int(min(card.expires - now, 30 * 60) // 60))
+            platform = "linux"
+        else:
+            mode = "diagnostics"
+            minutes = 30
+            platform = "windows"
+        addresses = {}
+        for value in card.addresses.split():
+            try:
+                address = ip_address(transport.host_address(value))
+            except ValueError:
+                continue
+            if not (address.is_loopback or address.is_unspecified or address.is_multicast
+                    or (address.version == 6 and address.is_link_local)):
+                addresses[address] = None
+        if not addresses:
+            raise ValueError("The target did not report a usable IP address. Connect its network and start a new session.")
+        return card.model_dump(exclude={"expires"}) | {
+            "addresses": [str(address) for address in sorted(addresses, key=lambda address: address.version)],
+            "minutes": minutes, "mode": mode, "platform": platform,
+        }
 
     @app.post("/api/scan", dependencies=auth)
     def scan(data: Scan):

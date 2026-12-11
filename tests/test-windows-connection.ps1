@@ -28,3 +28,19 @@ if ($expected.Count -ne $actual.Count -or (Compare-Object $expected $actual)) {
     throw "Wrong SSH addresses or ports. Got: $($actual -join ', ')"
 }
 Write-Host 'PASS Windows SSH connection card reports bound IPv4 and IPv6 endpoints and excludes loopback.'
+
+$fingerprint = 'SHA256:' + ('a' * 43)
+$fixture = @(Get-ConnectionEndpoints -Listeners $listeners -Adapters $adapters)
+$card = Format-ConnectionCard -Endpoints $fixture -Username 'supportowner' -Fingerprint $fingerprint |
+    ConvertFrom-Json
+if ($card.platform -ne 'windows' -or $card.transport -ne 'ssh' -or
+    $card.addresses -ne '192.0.2.5' -or $card.port -ne 22 -or
+    $card.username -ne 'supportowner' -or $card.fingerprint -cne $fingerprint) {
+    throw "Wrong fields in the default-port connection card: $($card | ConvertTo-Json)"
+}
+$otherPort = Format-ConnectionCard -Endpoints @($fixture | Where-Object Port -eq 22224) `
+    -Username 'supportowner' -Fingerprint $fingerprint | ConvertFrom-Json
+if ($otherPort.port -ne 22224 -or $otherPort.addresses -ne '192.0.2.5 100.64.10.5') {
+    throw 'The card did not include all addresses for an alternate SSH port.'
+}
+Write-Host 'PASS Windows SSH connection card is ready to paste into the owner console.'

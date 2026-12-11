@@ -10,7 +10,8 @@ Use a standard local account for setup. Microsoft Entra accounts do not support 
 3. Sign in to the standard local account for support. Open `Configure-Windows-Key.cmd` from the exported folder.
    Enter the controller's IP if the export did not include it. Check the IP and approve the prompt. This authorizes `controller.pub` from that address for command-line support.
    For other account types or to set up RDP forwarding, use [Microsoft's key setup guide](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement).
-4. Open `Show-Windows-Connection.cmd` from the support folder. Compare its fingerprint in the owner console.
+4. Open `Show-Windows-Connection.cmd` from the support folder while signed in to the account you configured.
+   Paste its JSON into **Use a connection card** in the owner console. Read the host key and compare the fingerprint before pairing.
    If the SSH server uses a custom key path, run `Show-Windows-Connection.ps1` with `-HostPublicKey` and the configured Ed25519 public key file.
 5. Choose an address and port from the table that the controller can reach. Pair with platform **Windows**, transport **Existing SSH server**, and the configured username.
 6. When finished, revoke the console session. Run `Configure-Windows-Key.cmd -Remove` with the same controller IP.

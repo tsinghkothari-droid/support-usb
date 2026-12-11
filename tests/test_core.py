@@ -238,6 +238,39 @@ class APITests(unittest.TestCase):
         response = self.client.get("/api/overview", headers=self.headers)
         self.assertNotIn(self.store.token, response.text)
 
+    def test_linux_connection_card_fills_fields_without_scanning_or_pairing(self):
+        endpoint = "/api/connection-card"
+        card = {
+            "addresses": "fd00:0::2 192.0.2.8 127.0.0.1 :: fe80::2 192.0.2.8 invalid",
+            "port": 22222, "username": "root", "transport": "session", "mode": "assisted",
+            "fingerprint": transport.fingerprint(KEY), "expires": time.time() + 140,
+        }
+        with patch("support_usb.transport.scan") as scan:
+            self.assertEqual(self.client.post(endpoint, json=card).status_code, 403)
+            response = self.client.post(endpoint, json=card, headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+            result = response.json()
+            self.assertEqual(result["addresses"], ["192.0.2.8", "fd00::2"])
+            self.assertEqual(result["minutes"], 2)
+            self.assertEqual(result["fingerprint"], card["fingerprint"])
+            self.assertEqual(result["mode"], "assisted")
+            for invalid in ({"username": "someone-else"}, {"mode": "delegated"}, {"port": 22}):
+                self.assertEqual(self.client.post(endpoint, json=card | invalid, headers=self.headers).status_code, 422)
+            for unusable in ({"expires": time.time() - 1}, {"addresses": ":: 127.0.0.1 fe80::1"}):
+                self.assertEqual(self.client.post(endpoint, json=card | unusable, headers=self.headers).status_code, 400)
+            scan.assert_not_called()
+        self.assertEqual(self.store.devices(), [])
+
+    def test_windows_connection_card_defaults_to_diagnostics(self):
+        endpoint = "/api/connection-card"
+        card = {"addresses": "192.0.2.8 fd00::2", "port": 22224, "username": "supportowner",
+                "platform": "windows", "transport": "ssh", "fingerprint": transport.fingerprint(KEY)}
+        result = self.client.post(endpoint, json=card, headers=self.headers)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json(), card | {"addresses": ["192.0.2.8", "fd00::2"],
+                                                "mode": "diagnostics", "minutes": 30})
+        self.assertEqual(self.store.devices(), [])
+
     def test_full_approval_flow_and_replay(self):
         d = self.client.post("/api/devices", json=pair_data(), headers=self.headers).json()
         job = self.client.post(f"/api/devices/{d['id']}/commands", json={"command": "printf test"}, headers=self.headers).json()
