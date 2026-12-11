@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import time
 
+OVMF_DIR = Path("/usr/share/OVMF")
+
 GUEST_CHECK = r'''
 import json, pathlib, subprocess, sys, time
 sys.path.insert(0, '/opt/support-usb')
@@ -25,9 +27,18 @@ else:
 assert run('systemctl', 'is-active', 'lightdm').strip() == 'active'
 assert run('systemctl', 'is-active', 'NetworkManager').strip() == 'active'
 assert run('systemctl', 'show', 'ssh.service', '--property=LoadState', '--value').strip() == 'masked'
+if sys.argv[3] == 'secure-boot':
+    efivars = pathlib.Path('/sys/firmware/efi/efivars')
+    efi_global = '8be4df61-93ca-11d2-aa0d-00e098032b8c'
+    # efivarfs starts each file with four attribute bytes, followed by the value.
+    assert (efivars / ('SecureBoot-' + efi_global)).read_bytes()[4:] == b'\x01', 'Secure Boot is disabled'
+    assert (efivars / ('SetupMode-' + efi_global)).read_bytes()[4:] == b'\x00', 'UEFI is in setup mode'
 if sys.argv[2] == 'check-network-report':
     output = run('runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Network-Check.py')
-    assert 'Network devices' in output and 'IPv4 routes' in output and 'Unavailable:' not in output, output
+    for section in ('Network devices', 'PCI network devices and drivers', 'USB devices', 'USB drivers', 'IPv4 routes'):
+        assert section in output, output
+    assert 'Kernel driver in use: e1000' in output and 'Mass Storage' in output, output
+    assert 'Unavailable:' not in output, output
 if sys.argv[1] == 'usb':
     media = run('findmnt', '--noheadings', '--output', 'SOURCE', '--types', 'iso9660').splitlines()
     assert len(media) == 1, media
@@ -52,9 +63,11 @@ print('SUPPORT_USB_BOOT_OK', flush=True)
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("iso", type=Path)
-    parser.add_argument("--uefi", action="store_true")
-    parser.add_argument("--uefi-code", type=Path, default=Path("/usr/share/OVMF/OVMF_CODE_4M.fd"))
-    parser.add_argument("--uefi-vars", type=Path, default=Path("/usr/share/OVMF/OVMF_VARS_4M.fd"))
+    firmware_modes = parser.add_mutually_exclusive_group()
+    firmware_modes.add_argument("--uefi", action="store_true")
+    firmware_modes.add_argument("--secure-boot", action="store_true")
+    parser.add_argument("--uefi-code", type=Path)
+    parser.add_argument("--uefi-vars", type=Path)
     parser.add_argument("--media", choices=("cdrom", "usb"), default="cdrom")
     parser.add_argument("--check-network-report", action="store_true")
     parser.add_argument("--log", type=Path, required=True)
@@ -71,10 +84,15 @@ def main():
                         "-device", "usb-storage,bus=xhci.0,drive=live,removable=on,bootindex=1"]
         else:
             command += ["-cdrom", str(image), "-boot", "d"]
-        if args.uefi:
+        if args.uefi or args.secure_boot:
             nvram = Path(directory) / "vars.fd"
-            shutil.copyfile(args.uefi_vars, nvram)
-            code_path = str(args.uefi_code.resolve(strict=True)).replace(",", ",,")
+            code_name = "OVMF_CODE_4M.secboot.fd" if args.secure_boot else "OVMF_CODE_4M.fd"
+            vars_name = "OVMF_VARS_4M.ms.fd" if args.secure_boot else "OVMF_VARS_4M.fd"
+            shutil.copyfile(args.uefi_vars or OVMF_DIR / vars_name, nvram)
+            code = args.uefi_code or OVMF_DIR / code_name
+            code_path = str(code.resolve(strict=True)).replace(",", ",,")
+            if args.secure_boot:
+                command += ["-machine", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on"]
             command += ["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}",
                         "-drive", f"if=pflash,format=raw,file={nvram}"]
         with args.log.open("wb") as log:
@@ -115,11 +133,11 @@ def main():
                         wait_for(rb"support@support-usb[^\n]*\$", 60)
                 payload = base64.b64encode(GUEST_CHECK.encode()).decode()
                 network_check = "check-network-report" if args.check_network_report else "skip-network-report"
+                firmware = "secure-boot" if args.secure_boot else "uefi" if args.uefi else "bios"
                 send("printf %s " + payload + " | base64 -d > /tmp/support-boot-check.py"
-                     " && sudo python3 /tmp/support-boot-check.py " + args.media + " " + network_check)
+                     f" && sudo python3 /tmp/support-boot-check.py {args.media} {network_check} {firmware}")
                 wait_for(rb"SUPPORT_USB_BOOT_OK", 240)
-                firmware = "UEFI" if args.uefi else "BIOS"
-                print(f"PASS {firmware} {args.media} live boot, XFCE, networking, diagnostics, and session stop")
+                print(f"PASS {firmware.upper()} {args.media} live boot, XFCE, networking, diagnostics, and session stop")
             finally:
                 guest.terminate()
                 try:

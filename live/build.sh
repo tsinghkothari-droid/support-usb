@@ -13,6 +13,7 @@ areas=main
 if [ "${WITH_FIRMWARE:-1}" = 1 ]; then areas='main non-free-firmware'; fi
 lb config --mode debian --distribution trixie --architectures amd64 \
     --binary-images iso-hybrid --bootloaders 'syslinux grub-efi' --archive-areas "$areas" \
+    --uefi-secure-boot enable \
     --debian-installer none --bootappend-live 'boot=live components username=support hostname=support-usb locales=en_US.UTF-8 console=tty0 console=ttyS0,115200'
 mkdir -p config/bootloaders
 cp -R /usr/share/live/build/bootloaders/. config/bootloaders/
@@ -48,6 +49,8 @@ xfce4-terminal
 iproute2
 ethtool
 rfkill
+pciutils
+usbutils
 util-linux
 ca-certificates
 PACKAGES

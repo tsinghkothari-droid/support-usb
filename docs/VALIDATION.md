@@ -51,6 +51,18 @@ The virtual machines had no host disks attached. Their network adapter was virtu
 The [updated live image](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48674109453) passed the BIOS and UEFI boot tests as a CD and as USB storage.
 The UEFI USB test ran the offline network report.
 
+In a separate local QEMU test, the `v0.1.0-alpha.8` kernel and initramfs started with no USB storage attached.
+After 30 seconds, QEMU attached the release ISO as a read-only USB drive.
+Debian found the drive and reached the login prompt. This test covered delayed live-media discovery after the kernel started.
+
+The `v0.1.0-alpha.8` ISO embeds signed EFI copies of shim and GRUB.
+The shim certificate names Microsoft Corporation UEFI CA 2011, and the GRUB certificate names the Debian Secure Boot CA.
+Inspection of these certificates confirms their presence in the image. The Secure Boot VM test checks whether firmware accepts the image and starts Debian.
+
+The [Secure Boot VM run](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48675120614) booted an updated image as USB storage with enrolled OVMF keys.
+Debian reported that Secure Boot was enabled and the kernel entered lockdown.
+The test confirmed the EFI Secure Boot flags, started XFCE, and exercised the temporary SSH diagnostic session.
+
 ## Ubuntu installation and Hermes
 
 The [Hermes test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48675360275) passed at commit `2ef3aee`.

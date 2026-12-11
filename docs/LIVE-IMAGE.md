@@ -46,9 +46,21 @@ Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall except
 - **USB missing from the boot menu.** Use a port on the computer itself. Try another port or another USB drive if the device disappears.
 - **Unable to find a medium containing a live file system.** The kernel started but could not find the live filesystem. Check the image checksum and try a direct image write if you used a multi-boot loader.
 - **Desktop does not load.** Try a text console with Ctrl+Alt+F2. Use the live account `support` and password `live`.
-- **Wi-Fi or SSH is unavailable.** Open **Check network** on the live desktop. From a text console, run `python3 /opt/support-usb/Network-Check.py`. Check for a blocked wireless radio, missing adapter, or missing address. Use wired Ethernet if the adapter needs firmware that the image lacks.
+- **Wi-Fi or SSH is unavailable.** Open **Check network** on the live desktop. From a text console, run `python3 /opt/support-usb/Network-Check.py`. Check whether Linux sees the adapter, shows an active driver, and has an IP address. The report also shows blocked wireless radios. Use wired Ethernet if the Wi-Fi adapter cannot start.
 
 The [Debian live-boot manual](https://manpages.debian.org/trixie/live-boot-doc/live-boot.7.en.html) describes live filesystem discovery and boot options.
+
+### Recover an older GRUB configuration
+
+The current Support USB image starts scanning for live media without a custom delay. Debian live-boot tries up to 60 times.
+A custom `live-media-timeout=120` postpones detection beyond that scan window.
+
+1. Highlight the normal live entry in GRUB and press **e**.
+2. Remove `live-media-timeout=120` from the line that starts with `linux`.
+3. Press **Ctrl+X** or **F10** to boot with the temporary edit.
+
+If scanning still fails, try another direct USB port or a verified image on another USB drive.
+[Debian live-boot discovery loop](https://sources.debian.org/src/live-boot/1%3A20250815~deb13u1/components/9990-main.sh) · [Delay handling](https://sources.debian.org/src/live-boot/1%3A20250815~deb13u1/components/9990-misc-helpers.sh)
 
 ## Validation and remaining release checks
 

@@ -1,10 +1,17 @@
 Support USB development preview: graphical owner console, pinned SSH sessions, AI tools, and an amd64 Linux live desktop.
 
 Download `support-usb-source.zip` for the controller and `support-usb-amd64.iso` for the target's live environment.
-Verify the files against `SHA256SUMS`. These checksums are not an independent publisher signature.
+Verify the files against `SHA256SUMS`. Use a GitHub CLI attestation to verify that the release workflow on `main` produced the checksums.
 
-The image passed QEMU BIOS and UEFI boot checks with CD and USB storage. These checks cover XFCE startup, NetworkManager, and a temporary diagnostic SSH session.
-It does not have physical hardware certification or Secure Boot validation.
+```sh
+gh attestation verify SHA256SUMS --repo tsinghkothari-droid/support-usb \
+  --signer-workflow tsinghkothari-droid/support-usb/.github/workflows/live-image.yml \
+  --source-ref refs/heads/main
+```
+
+The image passed QEMU BIOS and UEFI boot checks with CD and USB storage, including UEFI Secure Boot from USB.
+These checks cover XFCE startup, NetworkManager, and a temporary diagnostic SSH session.
+Physical Secure Boot and Wi-Fi verification are still pending.
 Some included hardware firmware is not open source. See the package manifest and distribution licenses.
 
 Follow README.md and docs/LIVE-IMAGE.md. Prepare a separate USB using your chosen image writer or Ventoy.
