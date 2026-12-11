@@ -1,4 +1,5 @@
 """Loopback-only owner console. Remote machines connect through pinned SSH."""
+from contextlib import asynccontextmanager
 from pathlib import Path
 import secrets
 import subprocess
@@ -9,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .catalog import CATALOG
+from .desktop import HermesTunnels
 from .service import Service
 from . import transport
 from .transport import RECONNECT_HOSTNAME_MAX_LENGTH
@@ -45,7 +47,16 @@ class Reconnect(BaseModel):
 
 
 def create_app(store, runner=transport.execute):
-    app = FastAPI(title="Support USB", docs_url=None, redoc_url=None, openapi_url=None)
+    hermes = HermesTunnels(store)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        try:
+            yield
+        finally:
+            hermes.close()
+
+    app = FastAPI(title="Support USB", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     service = Service(store, runner)
     assets = Path(__file__).with_name("static")
 
@@ -96,7 +107,8 @@ def create_app(store, runner=transport.execute):
 
     @app.get("/api/overview", dependencies=auth)
     def overview():
-        return {"devices": store.devices(), "jobs": store.jobs(), "catalog": CATALOG, "audit": store.audit()}
+        return {"devices": store.devices(), "jobs": store.jobs(), "catalog": CATALOG,
+                "audit": store.audit(), "hermes": hermes.addresses()}
 
     @app.get("/api/controller-key", dependencies=auth)
     def controller_key():
@@ -114,15 +126,27 @@ def create_app(store, runner=transport.execute):
     @app.post("/api/devices/{identifier}/revoke", dependencies=auth)
     def revoke(identifier: str):
         store.revoke(identifier)
+        hermes.close(identifier)
         return {"revoked": True}
 
     @app.post("/api/devices/{identifier}/reconnect", dependencies=auth)
     def reconnect(identifier: str, data: Reconnect):
-        return service.reconnect(identifier, data.host, data.local_hostname)
+        device = service.reconnect(identifier, data.host, data.local_hostname)
+        hermes.close(identifier)
+        return device
 
     @app.post("/api/devices/{identifier}/diagnose/{name}", dependencies=auth)
     def diagnose(identifier: str, name: str):
         return service.diagnose(identifier, name)
+
+    @app.post("/api/devices/{identifier}/hermes", dependencies=auth)
+    def open_hermes(identifier: str):
+        return {"url": hermes.open(identifier)}
+
+    @app.post("/api/devices/{identifier}/hermes/close", dependencies=auth)
+    def close_hermes(identifier: str):
+        hermes.close(identifier)
+        return {"url": None}
 
     @app.post("/api/devices/{identifier}/commands", dependencies=auth)
     def propose(identifier: str, data: Command):
