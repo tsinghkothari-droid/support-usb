@@ -34,6 +34,10 @@ SSH commands are non-interactive.
 Output is bounded in memory to 64 KiB per stream while excess output is drained.
 Timeouts end the local SSH process. Existing SSH sessions may leave a remote process running; the isolated Linux guard additionally kills its command process group.
 
+The local desktop CLI can forward the controller's loopback port to port 3389 on the selected target's loopback interface.
+It reuses the pinned OpenSSH host key and requires an existing SSH pair with repair access.
+The CLI closes the forward when the pair ends or changes. The target's RDP server handles desktop authentication.
+
 The Linux launcher copies the endpoint into a root-owned directory under `/run`.
 A separate `sshd` accepts only the exported public key from the specified controller IP.
 It disables forwarding and PTYs. A forced-command parser accepts a small JSON protocol.
@@ -61,7 +65,6 @@ They must not reuse a consent record for another computer or another disk.
 ## Future extension points
 
 - A separate unprivileged Windows service with target-side leases and a narrow privilege helper.
-- A user-approved remote desktop channel, separate from the command transport.
 - A mutually authenticated relay or VPN setup for networks without direct reachability.
 - Signed installation adapters, resumable jobs, hardware probes, and recovery state.
 - A client-specific MCP installer. No AI model API is embedded in this version.

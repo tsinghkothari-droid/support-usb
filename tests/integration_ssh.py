@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import select
 import socket
 import subprocess
 import sys
@@ -13,6 +14,63 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support_usb import transport  # noqa: E402
 from support_usb.service import Service  # noqa: E402
 from support_usb.state import Store  # noqa: E402
+from rdp_login_fixture import verify_rdp_login  # noqa: E402
+
+
+def verify_desktop_tunnel(root, store, port):
+    config = root / "sshd_config"
+    config.write_text(config.read_text().replace("DisableForwarding yes",
+                      "AllowTcpForwarding local\nPermitOpen 127.0.0.1:3389"))
+    (root / "authorized_keys").write_text("restrict,port-forwarding " + store.ensure_identity() + "\n")
+    server = subprocess.Popen(["/usr/sbin/sshd", "-D", "-e", "-f", str(config)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(30):
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        scan = transport.scan("127.0.0.1", port)
+        paired = dict(scan, label="RDP fixture", username="root", platform="linux",
+                      transport="ssh", mode="assisted", minutes=5, verified_fingerprint=scan["fingerprint"])
+        device = store.pair(paired)
+        wrong_key = store.ensure_identity()
+        wrong = store.pair(paired | {"host_key": wrong_key, "verified_fingerprint": transport.fingerprint(wrong_key)})
+        command = [sys.executable, "-m", "support_usb", "--state", str(store.root), "desktop"]
+        result = subprocess.run([*command, wrong["id"]], capture_output=True, timeout=15, text=True)
+        assert result.returncode == 1 and "host key verification failed" in result.stderr.lower(), result
+        print("PASS RDP tunnel rejects a different SSH host key")
+        diagnostics_only = store.pair(paired | {"mode": "diagnostics"})
+        result = subprocess.run([*command, diagnostics_only["id"]], capture_output=True, timeout=5, text=True)
+        assert result.returncode == 1 and "requires a paired SSH server with repair access" in result.stderr
+
+        with socket.socket() as target:
+            target.bind(("127.0.0.1", 3389))
+            target.listen()
+            target.settimeout(3)
+            tunnel = subprocess.Popen([*command, device["id"]], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            try:
+                readable, _, _ = select.select([tunnel.stdout], [], [], 15)
+                assert readable and b"127.0.0.1:13389" in tunnel.stdout.readline(), "RDP tunnel did not start"
+                with socket.create_connection(("127.0.0.1", 13389), timeout=3) as client, target.accept()[0] as rdp:
+                    with client.makefile("rb") as stream:
+                        payload = b"loopback desktop fixture"
+                        rdp.sendall(payload)
+                        assert stream.read(len(payload)) == payload
+                        store.revoke(device["id"])
+                        assert tunnel.wait(timeout=5) == 0
+                        assert stream.read(1) == b""
+                print("PASS pinned loopback RDP forwarding closes on revocation")
+            finally:
+                if tunnel.poll() is None:
+                    tunnel.terminate()
+                tunnel.communicate(timeout=5)
+        if os.environ.get("SUPPORT_USB_RDP_TEST") == "1":
+            verify_rdp_login(root, command, store, store.pair(paired))
+    finally:
+        server.terminate()
+        server.wait(timeout=5)
 
 
 def main():
@@ -118,6 +176,7 @@ ForceCommand /usr/bin/python3 -I {root}/endpoint.py
             finally:
                 server.terminate()
                 server.wait(timeout=5)
+        verify_desktop_tunnel(root, store, port)
 
 
 if __name__ == "__main__":

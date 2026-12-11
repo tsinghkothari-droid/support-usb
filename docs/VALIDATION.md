@@ -75,9 +75,13 @@ The VM was offline. This test does not cover Wi-Fi association or Hermes model a
 
 ## Remaining gaps
 
+The [RDP integration test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48697789710/job/149689354469)
+signed into an xrdp session with FreeRDP over the pinned SSH tunnel. It started a graphical X session and confirmed that revocation disconnected the client.
+Windows RDP and physical desktop sessions still need coverage.
+
 - No physical Windows target was available for end-to-end PowerShell testing.
 - Desktop permission prompts and physical-hardware lifecycle behavior still need validation.
 - Firmware, Secure Boot, disk encryption, Wi-Fi chipset coverage, and display drivers need a hardware matrix.
-- Other distribution installers, an internet relay, remote desktop, and managed long-running repairs remain outside this preview.
+- Other distribution installers, an internet relay, and managed long-running repairs remain outside this preview.
 
 These gaps are release gates for a commercial product, not guarantees implied by the prototype.

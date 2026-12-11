@@ -61,11 +61,15 @@ jobs:
     container: ubuntu:24.04
     env:
       SUPPORT_USB_DISPOSABLE_TEST: '1'
+      SUPPORT_USB_RDP_TEST: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server python3
+      - run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            openssh-server python3 xrdp xorgxrdp xterm openbox xvfb freerdp3-x11
       - run: python3 tests/integration_ssh.py
   linux-session-lifecycle:
     runs-on: ubuntu-latest

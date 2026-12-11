@@ -19,6 +19,7 @@ An AI can run fixed diagnostics and propose commands. Choose per-command approva
 | AI integration | Local MCP server; no pairing or approval tool |
 | Linux support launcher | Temporary, source-IP-restricted SSH server with target-side expiry |
 | Running Windows target | Existing owner-configured OpenSSH server; no automatic provisioning |
+| Remote desktop | Loopback RDP tunnel over a paired, owner-configured OpenSSH server |
 | Distribution choice | Ubuntu, Mint, Fedora, Debian catalog and installation plans |
 | Bootable live USB | Debian/XFCE build recipe; development downloads publish only after BIOS and UEFI boot checks |
 | Ubuntu Desktop installation | Experimental seed for a verified disk and official Ubuntu 24.04 installer |
@@ -87,6 +88,22 @@ For a temporary session, enter the controller's VPN IP on the target.
 If a diagnostic cannot reach the current address, the console resolves that name and tries up to two addresses.
 The original SSH identity and session expiry still apply.
 
+## Open a remote desktop
+
+Pair a computer with **Existing SSH server** and repair access. Enable RDP on the target through its normal desktop settings.
+The target's SSH server must allow forwarding to its own `127.0.0.1:3389`. Keep RDP behind the target firewall.
+
+List the available paired computers and open a tunnel for the chosen ID.
+
+```sh
+uv run python -m support_usb desktop
+uv run python -m support_usb desktop DEVICE_ID
+```
+
+Connect your RDP client to `127.0.0.1:13389` and sign in using the target's desktop account.
+Keep the tunnel command running. Press Ctrl+C to close it, or revoke the pair in the owner console.
+The tunnel also closes when the support lease expires or its saved device address changes.
+
 ## Connect an AI
 
 Configure an MCP-compatible client to launch the local stdio server:
@@ -148,7 +165,7 @@ See [VALIDATION.md](docs/VALIDATION.md) for results and remaining gaps.
 ## Commercial direction
 
 Original source is MIT licensed and can be used commercially. Dependencies and OS images retain their own licenses.
-The next steps are signed bootable releases, tested Windows session provisioning, remote desktop support, a relay/VPN workflow, and distribution-specific installation adapters.
+The next steps include tested Windows session provisioning, private network setup, and more distribution-specific installation adapters.
 Each installation adapter must bind approval to a verified machine and disk identity. An insertion event is never sufficient disk-erasure consent.
 Commercial releases also need hardware tests, secure updates, incident response, and support policies.
 

@@ -21,7 +21,10 @@ Timed AI control is explicit delegated authority. Choose it only for an AI and c
 Existing SSH mode inherits the target server's policy. Application revocation does not remove its authorized key.
 The audit database is local and editable by its owner. It is not a compliance audit service.
 Local logs, command text, IP addresses, and output may contain private data. Review them before sharing.
-This version has no encrypted state store, automatic update channel, remote desktop, or internet relay.
+This version has no encrypted state store, automatic update channel, or internet relay.
+The owner can open an RDP tunnel for an existing SSH pairing with repair access.
+The tunnel listens only on the controller's loopback interface. RDP then checks the target's normal desktop credentials.
+The supervising CLI closes the SSH tunnel when the pairing ends. Use Ctrl+C to stop it and allow cleanup.
 
 The controller is supported on macOS/Linux. Windows controller ACL hardening is not implemented or claimed.
 Use full-disk encryption and a private OS account for the controller. Do not share its state directory.
