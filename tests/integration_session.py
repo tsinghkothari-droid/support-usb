@@ -9,10 +9,40 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support_usb import transport  # noqa: E402
+from support_usb.service import Service  # noqa: E402
+from support_usb.state import Store  # noqa: E402
 
 
 def run(*args, input_text=None):
     return subprocess.run(args, check=True, capture_output=True, text=True, input=input_text).stdout
+
+
+def check_private_address_reconnect(bundle, identity):
+    address = "100.64.77.2"
+    name = "workshop.support-usb-test.ts.net"
+    hosts = Path("/etc/hosts")
+    original_hosts = hosts.read_bytes()
+    run("ip", "address", "add", address + "/32", "dev", "lo")
+    try:
+        hosts.write_bytes(original_hosts + f"\n{address} {name}\n".encode())
+        assert transport.resolve_local(name) == [address]
+        output = run("python3", str(bundle/"session.py"), "start", "--controller-ip", address,
+                     "--public-key", str(bundle/"controller.pub"), "--mode", "diagnostics", "--minutes", "1")
+        card = json.loads(output)
+        paired = transport.scan(address, 22222)
+        store = Store(identity.parent)
+        device = store.pair(dict(paired, host="127.0.0.1", label="Private network fixture", username="root",
+                                 platform="linux", transport="session", mode="diagnostics", minutes=1,
+                                 local_hostname=name, verified_fingerprint=card["fingerprint"]))
+        result = Service(store).diagnose(device["id"], "system")
+        assert result["exit_code"] == 0 and "Ubuntu" in result["stdout"], result
+        assert store.device(device["id"]) == device | {"host": address}
+        print("PASS VPN-name recovery with the system resolver and original SSH key", flush=True)
+    finally:
+        hosts.write_bytes(original_hosts)
+        if Path("/run/support-usb-session").exists():
+            run("python3", str(bundle/"session.py"), "stop")
+        run("ip", "address", "del", address + "/32", "dev", "lo")
 
 
 def main():
@@ -70,6 +100,7 @@ def main():
     run("python3", str(bundle/"session.py"), "stop")
     assert not Path("/run/support-usb-session").exists()
     print("PASS real systemd expiry closes listener; cleanup works after expiry", flush=True)
+    check_private_address_reconnect(bundle, identity)
 
 
 if __name__ == "__main__":
