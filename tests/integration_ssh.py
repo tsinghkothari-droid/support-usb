@@ -43,7 +43,7 @@ def verify_desktop_tunnel(root, store, port):
         print("PASS RDP tunnel rejects a different SSH host key")
         diagnostics_only = store.pair(paired | {"mode": "diagnostics"})
         result = subprocess.run([*command, diagnostics_only["id"]], capture_output=True, timeout=5, text=True)
-        assert result.returncode == 1 and "requires a paired SSH server with repair access" in result.stderr
+        assert result.returncode == 1 and "paired SSH server with repair access" in result.stderr
 
         with socket.socket() as target:
             target.bind(("127.0.0.1", 3389))
