@@ -39,7 +39,11 @@ class MacUsbWriterTests(unittest.TestCase):
 
         lookup = WRITER["external_usb_disks"]
         with patch.dict(lookup.__globals__, diskutil_plist=plist):
-            self.assertEqual(lookup(), {"disk6": ("USB fixture", 4_000_000_000, 512, "usb/disk6")})
+            rejected = {}
+            self.assertEqual(lookup(rejected), {"disk6": ("USB fixture", 4_000_000_000, 512, "usb/disk6")})
+            self.assertIn("read-only", rejected["disk5"])
+            self.assertIn("other than USB", rejected["disk4"])
+            self.assertTrue({"disk2", "disk7"}.isdisjoint(rejected))
 
     def test_read_back_must_match_the_verified_iso(self):
         data = b"Support USB fixture" * 4096
