@@ -137,6 +137,9 @@ def controller_key(value):
 
 
 def ssh_stage(username, public_key):
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", username):
+        raise ValueError("Choose a valid Ubuntu account name")
+    card = "/usr/local/lib/support-usb-ssh/Ubuntu-Connection.py"
     service = (
         "[Unit]\nDescription=Set up key-only Support USB SSH\n"
         "Wants=network-online.target\nAfter=network-online.target cloud-final.service\n"
@@ -160,6 +163,13 @@ def ssh_stage(username, public_key):
         "usr/local/lib/support-usb-ssh/install.sh": SSH_INSTALL,
         "etc/systemd/system/support-usb-ssh.service": service,
         "etc/systemd/system/support-usb-ssh.timer": timer,
+        card.lstrip("/"): Path(__file__).with_name("Ubuntu-Connection.py").read_text(),
+        "usr/local/share/applications/support-usb-ubuntu-connection.desktop": (
+            "[Desktop Entry]\nType=Application\nName=Ubuntu Support Connection\n"
+            "Comment=Show the address and fingerprint for owner-approved support\n"
+            f"Exec=/usr/bin/python3 {card} {username} --desktop\n"
+            "Icon=network-workgroup\nTerminal=true\nCategories=System;Network;\n"
+        ),
     }
     return [
         ["python3", "-c", STAGE_FILES, "/target", json.dumps(files)],
