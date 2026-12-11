@@ -2,7 +2,7 @@
 
 `live/build.sh` defines a Debian 13 amd64 live image with an XFCE desktop, terminal, Wi-Fi controls, and the support launchers.
 The image recipe is experimental. GitHub can build and publish development images after automated boot tests.
-Published images are not signed or hardware-certified. Read the release notes for the exact validation results.
+GitHub attests the published ISO and checksum file. The release notes give verification commands and list the boot tests.
 It does not include an OS installer, disk-erasure automation, controller private key, or unattended remote listener.
 
 ## Build
@@ -43,13 +43,13 @@ Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall except
 
 ## Recover from a boot or network failure
 
-- **USB missing from the boot menu.** Use a port on the computer itself. Try another port or another USB drive if the device disappears.
+- **USB missing from the boot menu.** Plug the drive directly into the computer. If it disappears, try another port. Check that your image writer still sees it before attempting another write. Use another drive if it continues to disconnect.
 - **Unable to find a medium containing a live file system.** The kernel started but could not find the live filesystem. Check the image checksum and try a direct image write if you used a multi-boot loader.
 - **Desktop does not load.** Open a text console with Ctrl+Alt+F2. Use the live account `support` and password `live`.
   Run `sh /opt/support-usb/Start-Linux.sh --terminal` to start a session.
   Follow the prompts to select the controller key, enter its IP, and approve access.
   Run `sh /opt/support-usb/Stop-Linux.sh --terminal` to stop the session.
-- **Wi-Fi or SSH is unavailable.** Open **Check network** on the live desktop. From a text console, run `python3 /opt/support-usb/Network-Check.py`. Check whether Linux sees the adapter, shows an active driver, and has an IP address. The report also shows blocked wireless radios. Use wired Ethernet if the Wi-Fi adapter cannot start.
+- **Wi-Fi or SSH is unavailable.** Open **Check network** on the live desktop. From a text console, run `python3 /opt/support-usb/Network-Check.py`. Check whether Linux sees the adapter, shows an active driver, and has an IP address. The report also shows blocked wireless radios. If the adapter cannot start, use wired Ethernet or a USB Wi-Fi adapter that Linux already supports. If both computers can reach the internet but cannot reach each other, check whether the router or hotspot isolates clients.
 
 The [Debian live-boot manual](https://manpages.debian.org/trixie/live-boot-doc/live-boot.7.en.html) describes live filesystem discovery and boot options.
 
