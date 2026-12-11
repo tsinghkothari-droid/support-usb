@@ -90,6 +90,8 @@ def report(firmware_state, live_medium, devices):
             bus = BUS_TYPES.get(drive.get("tran"), "Unknown bus")
             device_type = "Optical drive" if drive["type"] == "rom" else "Drive"
             access = {True: "read-only", False: "writable"}.get(drive.get("ro"), "write status unavailable")
+            if drive.get("size") == 0:
+                access = "no media capacity reported"
             lines.append(f"{device_type} {number}: {bus} · {size_label(drive)} · {access}")
             if drive.get("fstype"):
                 lines.append(f"  {filesystem_label(drive)}")

@@ -31,8 +31,10 @@ class BootReportTests(unittest.TestCase):
             "type": "disk", "size": 128 * 1024 ** 3, "tran": "nvme", "ro": False, "serial": "PRIVATE_SERIAL",
             "children": [partition, windows],
         }
-        report = CHECK["report"](("UEFI", "Enabled"), "ISO 9660", [disk, {"type": "loop"}])
-        self.assertIn("Drive 1: NVMe · 128.0 GiB · writable", report)
+        empty = {"type": "disk", "size": 0, "tran": "usb", "ro": False}
+        report = CHECK["report"](("UEFI", "Enabled"), "ISO 9660", [empty, disk, {"type": "loop"}])
+        self.assertIn("Drive 1: USB · 0 MiB · no media capacity reported", report)
+        self.assertIn("Drive 2: NVMe · 128.0 GiB · writable", report)
         self.assertIn("FAT · EFI System Partition", report)
         self.assertIn("BitLocker encrypted container", report)
         self.assertNotIn("/dev/", report)
