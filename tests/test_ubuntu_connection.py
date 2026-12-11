@@ -17,6 +17,7 @@ class UbuntuConnectionTests(unittest.TestCase):
                 {"local": "192.168.1.42"},
                 {"local": "2001:db8::42"},
                 {"local": "169.254.1.42"},
+                {},
             ]},
             {"ifname": "enp2s0", "addr_info": [
                 {"local": "192.168.2.42"},

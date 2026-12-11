@@ -26,7 +26,11 @@ def addresses(bindings):
     result = []
     for interface in json.loads(raw or "[]"):
         for item in interface.get("addr_info", []):
-            address = ipaddress.ip_address(item["local"])
+            # ip can leave an empty entry when scope filtering removes an address.
+            local = item.get("local")
+            if not local:
+                continue
+            address = ipaddress.ip_address(local)
             if address.is_loopback or address.is_link_local or address.is_unspecified or address.is_multicast:
                 continue
             wildcard = "0.0.0.0" if address.version == 4 else "::"
