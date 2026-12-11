@@ -43,6 +43,27 @@ jobs:
       - name: Install the native service and verify its effective firewall policy
         shell: powershell
         run: .\tests\install_windows_openssh.ps1
+  private-network:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Load the WireGuard module
+        run: sudo modprobe wireguard
+      - name: Start a disposable NetworkManager fixture
+        run: |
+          docker build -f tests/Dockerfile -t support-usb-private-network .
+          docker run -d --name private-network-test --privileged --cgroupns=private \
+            --tmpfs /run --tmpfs /run/lock support-usb-private-network
+          docker exec private-network-test bash -ec \
+            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq network-manager wireguard-tools iputils-ping'
+      - name: Verify a private WireGuard connection and route
+        run: docker exec -e SUPPORT_USB_DISPOSABLE_TEST=1 private-network-test bash tests/integration_private_network.sh
+      - if: always()
+        run: docker rm -f private-network-test
   unit:
     strategy:
       matrix:

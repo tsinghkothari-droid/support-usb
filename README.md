@@ -84,6 +84,7 @@ If the computer receives a new IP during its session, select **Reconnect** and e
 The console saves it after a diagnostic succeeds through the original SSH key and account.
 Save the computer's `.local` hostname when pairing or reconnecting to recover from future address changes.
 On an existing Tailscale VPN, pair using the target's VPN IP and save its full MagicDNS name, such as `workshop.example.ts.net`.
+For an owner-managed WireGuard network, the Linux support folder can [import a private profile](docs/PRIVATE-NETWORK.md).
 For a temporary session, enter the controller's VPN IP on the target.
 If a diagnostic cannot reach the current address, the console resolves that name and tries up to two addresses.
 The original SSH identity and session expiry still apply.
