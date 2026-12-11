@@ -1,11 +1,13 @@
 """Boot the actual live ISO in an isolated QEMU guest, then exercise the support endpoint."""
 import argparse
 import base64
+import json
 import os
 from pathlib import Path
 import re
 import select
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -71,6 +73,28 @@ print('SUPPORT_USB_BOOT_OK', flush=True)
 '''
 
 
+def attach_usb(monitor):
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.settimeout(10)
+        connection.connect(str(monitor))
+        with connection.makefile("rwb") as stream:
+            assert "QMP" in json.loads(stream.readline())
+            for command in (
+                {"execute": "qmp_capabilities"},
+                {"execute": "device_add", "arguments": {
+                    "driver": "usb-storage", "bus": "xhci.0", "drive": "live", "removable": True,
+                }},
+            ):
+                stream.write(json.dumps(command).encode() + b"\r\n")
+                stream.flush()
+                while True:
+                    reply = json.loads(stream.readline())
+                    if "error" in reply:
+                        raise RuntimeError(f"QEMU USB attachment failed: {reply['error']}")
+                    if "return" in reply:
+                        break
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("iso", type=Path)
@@ -81,8 +105,11 @@ def main():
     parser.add_argument("--uefi-vars", type=Path)
     parser.add_argument("--media", choices=("cdrom", "usb"), default="cdrom")
     parser.add_argument("--check-network-report", action="store_true")
+    parser.add_argument("--late-usb", action="store_true", help="Connect the USB after local media scanning starts")
     parser.add_argument("--log", type=Path, required=True)
     args = parser.parse_args()
+    if args.late_usb and (args.media != "usb" or args.uefi or args.secure_boot):
+        parser.error("--late-usb requires USB media and the direct-kernel boot test")
     with tempfile.TemporaryDirectory(prefix="support-usb-boot-") as directory:
         image = args.iso.resolve(strict=True)
         command = ["qemu-system-x86_64", "-accel", "tcg,thread=multi", "-m", "3072", "-smp", "2",
@@ -91,8 +118,19 @@ def main():
         if args.media == "usb":
             drive_path = str(image).replace(",", ",,")
             command += ["-device", "qemu-xhci,id=xhci",
-                        "-drive", f"if=none,id=live,format=raw,readonly=on,file={drive_path}",
-                        "-device", "usb-storage,bus=xhci.0,drive=live,removable=on,bootindex=1"]
+                        "-drive", f"if=none,id=live,format=raw,readonly=on,file={drive_path}"]
+            if args.late_usb:
+                work = Path(directory)
+                monitor = work / "monitor.sock"
+                for name in ("vmlinuz", "initrd.img"):
+                    subprocess.run(["xorriso", "-indev", str(image), "-osirrox", "on",
+                                    "-extract", f"/live/{name}", str(work / name)], check=True)
+                command += ["-kernel", str(work / "vmlinuz"), "-initrd", str(work / "initrd.img"),
+                            "-append", "boot=live components username=support hostname=support-usb "
+                                       "locales=en_US.UTF-8 console=tty0 console=ttyS0,115200",
+                            "-qmp", f"unix:{monitor},server=on,wait=off"]
+            else:
+                command += ["-device", "usb-storage,bus=xhci.0,drive=live,removable=on,bootindex=1"]
         else:
             command += ["-cdrom", str(image), "-boot", "d"]
         if args.uefi or args.secure_boot:
@@ -110,7 +148,7 @@ def main():
             guest = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             buffer = bytearray()
 
-            def wait_for(pattern, timeout=360):
+            def wait_for(pattern, timeout=360, *, required=True):
                 deadline = time.monotonic() + timeout
                 while time.monotonic() < deadline:
                     match = re.search(pattern, buffer)
@@ -128,13 +166,22 @@ def main():
                         buffer.extend(data)
                         if len(buffer) > 2_000_000:
                             del buffer[:-1_000_000]
-                raise TimeoutError(f"Guest did not reach {pattern!r}. See {args.log}")
+                if required:
+                    raise TimeoutError(f"Guest did not reach {pattern!r}. See {args.log}")
+                return None
 
             def send(line):
                 guest.stdin.write(line.encode()+b"\n")
                 guest.stdin.flush()
 
             try:
+                if args.late_usb:
+                    wait_for(rb"Looking for the recovery USB")
+                    failure = wait_for(rb"Unable to find a medium containing a live file system", 80, required=False)
+                    if failure:
+                        raise RuntimeError("Live filesystem search ended before the late USB arrived")
+                    attach_usb(monitor)
+                    print("Attached the recovery USB after 80 seconds of scanning", flush=True)
                 prompt = wait_for(rb"support-usb login:|support@support-usb[^\n]*\$")
                 if b"login:" in prompt:
                     send("support")

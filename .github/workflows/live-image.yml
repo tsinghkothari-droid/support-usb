@@ -74,13 +74,15 @@ jobs:
           compression-level: 0
           retention-days: 14
       - name: Install the VM boot-test tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf xorriso
       - name: Test legacy BIOS live boot
         run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --log artifacts/boot-bios.log
       - name: Test UEFI live boot
         run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --log artifacts/boot-uefi.log
       - name: Test BIOS with the hybrid ISO attached as USB storage
         run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --media usb --log artifacts/boot-bios-usb.log
+      - name: Test recovery when the USB appears late
+        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --media usb --late-usb --log artifacts/boot-late-usb.log
       - name: Test UEFI with the hybrid ISO attached as USB storage
         run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --media usb --check-network-report --log artifacts/boot-uefi-usb.log
       - name: Test UEFI Secure Boot with the hybrid ISO attached as USB storage

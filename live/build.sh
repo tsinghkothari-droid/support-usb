@@ -26,7 +26,8 @@ grep -Eq '^[[:space:]]*timeout[[:space:]]+50' config/bootloaders/isolinux/isolin
 grep -Eq '^set timeout=5$' config/bootloaders/grub-pc/config.cfg
 mkdir -p config/package-lists config/includes.chroot/opt/support-usb/support_usb \
     config/includes.chroot/usr/share/applications config/includes.chroot/etc/skel/Desktop \
-    config/includes.chroot/etc/systemd/system
+    config/includes.chroot/etc/systemd/system config/hooks/live
+install -m 755 "$source_dir/live/live-media-retry.hook.chroot" config/hooks/live/99-recovery-media.hook.chroot
 cat >config/package-lists/support.list.chroot <<'PACKAGES'
 xfce4
 lightdm
