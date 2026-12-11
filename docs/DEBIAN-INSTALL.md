@@ -4,6 +4,10 @@ This experimental installer path uses Debian's amd64 netinst image and a wired n
 It verifies the captured machine UUID, disk identifiers, size, and partition layout before selecting a disk.
 The seed permits Debian to erase the selected disk after those checks pass.
 
+[The Debian VM test](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48711883085) booted the installer using
+UEFI, installed XFCE on the selected NVMe disk, and confirmed that a spare disk stayed unchanged. It also checked that
+an identity mismatch stops before disk writes. Physical USB boot and the other desktop choices still need verification.
+
 1. Capture the intended disk on the target using Support USB's `Install-Target.py` or the Windows disk capture tool.
 2. Verify an official Debian 13 amd64 netinst image against Debian's signed checksums.
 3. Make a private seed folder. The commands below choose XFCE and prompt for the new Debian account password.
