@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import select
 import subprocess
 import time
@@ -46,12 +47,28 @@ def verify_rdp_login(root, command, store, device):
     contents, replacements = re.subn(r"^port=3389$", "port=tcp://127.0.0.1:3389", config.read_text(), flags=re.M)
     assert replacements == 1, "The default xrdp port configuration changed"
     config.write_text(contents)
-    subprocess.run(["service", "xrdp", "start"], check=True)
+    subprocess.run(["sh", "/usr/share/xrdp/socksetup"], check=True)
 
     client_log = root / "rdp-client.log"
+    daemons_log = root / "rdp-daemons.log"
     try:
         with ExitStack() as stack:
             log = stack.enter_context(client_log.open("wb"))
+            daemon_output = stack.enter_context(daemons_log.open("wb"))
+            sesman = stack.enter_context(child("xrdp-sesman", "--nodaemon",
+                                               stdout=daemon_output, stderr=subprocess.STDOUT))
+            xrdp = stack.enter_context(child("xrdp", "--nodaemon",
+                                             stdout=daemon_output, stderr=subprocess.STDOUT))
+            deadline = time.monotonic() + 8
+            while sesman.poll() is None and xrdp.poll() is None and time.monotonic() < deadline:
+                try:
+                    with socket.create_connection(("127.0.0.1", 3389), timeout=0.2):
+                        break
+                except OSError:
+                    time.sleep(0.2)
+            else:
+                raise RuntimeError("The disposable RDP server did not open its loopback port")
+
             xvfb = stack.enter_context(child("Xvfb", ":93", "-screen", "0", "1024x768x24", "-nolisten", "tcp"))
             deadline = time.monotonic() + 8
             while not Path("/tmp/.X11-unix/X93").is_socket():
@@ -76,9 +93,7 @@ def verify_rdp_login(root, command, store, device):
             client.wait(timeout=8)
             print("PASS FreeRDP logged into xrdp, started a graphical session, and disconnected on revocation")
     except BaseException:
-        for path in (client_log, Path("/var/log/xrdp.log"), Path("/var/log/xrdp-sesman.log")):
+        for path in (client_log, daemons_log, Path("/var/log/xrdp.log"), Path("/var/log/xrdp-sesman.log")):
             if path.is_file():
                 print(path.read_text(errors="replace")[-7000:].replace(password, "[test password]"), flush=True)
         raise
-    finally:
-        subprocess.run(["service", "xrdp", "stop"], check=False)
