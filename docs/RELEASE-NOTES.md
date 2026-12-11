@@ -19,8 +19,10 @@ The image does not start remote access automatically. Connect the network, choos
 The live account is `support` with the standard live password `live`. The normal SSH server is masked.
 Use this temporary environment only for an attended support session. Do not use it as a permanently installed server.
 
-Running Windows support requires an existing owner-configured OpenSSH server. Its disk capture launcher can prepare the record for Ubuntu setup.
+On Windows, configure OpenSSH, then open `Show-Windows-Connection.cmd` in the exported support folder. It shows the SSH address, port, account, and host-key fingerprint for pairing.
+The Windows disk capture launcher can prepare the record for Ubuntu setup.
+For computers already on the same Tailscale network, pair with the target's VPN IP and save its full MagicDNS hostname. Reconnection still checks the original SSH host key and session expiry.
 The source archive includes an experimental Ubuntu Desktop installer seed with optional Wi-Fi and first boot Hermes setup.
 Use the official Ubuntu Desktop 24.04 installer with that recipe. The Support USB live image is the support environment.
-Remote desktop support and internet relaying remain outside this preview.
+This preview provides terminal diagnostics and repairs over SSH. Set up your VPN separately for access across networks.
 This is a tested development prototype, not a finished commercial product.
