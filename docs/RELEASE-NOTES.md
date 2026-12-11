@@ -1,4 +1,4 @@
-Support USB development preview: graphical owner console, pinned SSH sessions, AI tools, and an amd64 Linux live desktop.
+Support USB is a development preview with a graphical owner console, pinned SSH sessions, and an amd64 Linux recovery desktop.
 
 Download `support-usb-source.zip` for the controller and `support-usb-amd64.iso` for the target's live environment.
 Verify the files against `SHA256SUMS`. Use a GitHub CLI attestation to verify that the release workflow on `main` produced the checksums.
@@ -12,7 +12,7 @@ gh attestation verify SHA256SUMS --repo tsinghkothari-droid/support-usb \
 ```
 
 The image passed QEMU BIOS and UEFI boot checks with CD and USB storage, including UEFI Secure Boot from USB.
-These checks cover XFCE startup, NetworkManager, and a temporary diagnostic SSH session.
+The suite also tests a USB that becomes visible late in boot and checks the network report after reaching XFCE.
 Physical Secure Boot and Wi-Fi verification are still pending.
 Some included hardware firmware is not open source. See the package manifest and distribution licenses.
 
@@ -21,13 +21,21 @@ The image does not start remote access automatically. Connect the network, choos
 The live account is `support` with the standard live password `live`. The normal SSH server is masked.
 Use this temporary environment only for an attended support session. Do not use it as a permanently installed server.
 
-On Windows, configure OpenSSH, then open `Show-Windows-Connection.cmd` in the exported support folder. It shows the SSH address, port, account, and host-key fingerprint for pairing.
-The Windows disk capture launcher can prepare the record for Ubuntu setup.
-For computers already on the same Tailscale network, pair with the target's VPN IP and save its full MagicDNS hostname. Reconnection still checks the original SSH host key and session expiry.
-The source archive includes an experimental Ubuntu Desktop installer seed with optional Wi-Fi and first boot Hermes setup.
-Use the official Ubuntu Desktop 24.04 installer with that recipe. The Support USB live image is the support environment.
+## Setup and recovery
+
+- On the recovery desktop, open **Check network** to inspect Wi-Fi, network addresses, and routes. The terminal command
+  `python3 /opt/support-usb/Network-Check.py --controller IP` checks the local route to your controller.
+- On Windows, configure OpenSSH and restrict its firewall rule. Then open `Configure-Windows-Key.cmd` from the exported
+  folder while signed in to a standard local account. Open `Show-Windows-Connection.cmd` to compare the host fingerprint.
+- Use the official Ubuntu Desktop 24.04 installer with the optional disk-verified seed. Add
+  `--controller-public-key controller.pub` to install **Ubuntu Support Connection**. Add `--with-hermes` to install
+  **Hermes Setup**, where you can check progress, retry, and connect a model account when the gateway is ready.
+- For an eligible paired Ubuntu computer, run `python -m support_usb hermes-web DEVICE_ID` on the controller.
+  Open the local URL printed by the command.
+- For computers on the same private VPN, pair with the target's VPN address. The saved SSH host key still identifies the target.
+
 The Fedora 44 Workstation recipe uses the official Everything network installer and wired networking. The release tests verify graphical login on the selected disk and confirm that a wrong machine record leaves both virtual disks unchanged.
 This preview provides terminal diagnostics and repairs over SSH.
 The owner can also open an RDP tunnel to a paired SSH target that already runs an RDP server.
 Set up your VPN separately for access across networks.
-This is a tested development prototype, not a finished commercial product.
+This preview is intended for testing.
