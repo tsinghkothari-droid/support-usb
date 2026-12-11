@@ -78,6 +78,16 @@ The writer checks exclusive access before it writes. It flushes the Linux block 
 
 Physical USB writing and booting with this writer still need hardware tests.
 
+To check USB availability before downloading an image or using sudo, run this command from the verified source folder.
+
+```sh
+python3 usb/Write-Recovery-USB.py --list
+```
+
+On Linux, the check reports USB disks with mounted volumes or active users.
+On macOS, the graphical writer runs this check before it asks you to choose an image.
+Add the ISO path after `--list` to check whether the image fits.
+
 ### Write the recovery USB from Windows
 
 Verify the signed checksums and source archive as described in the release notes. Extract the archive onto the Windows system drive.

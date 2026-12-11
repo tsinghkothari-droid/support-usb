@@ -1,7 +1,10 @@
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -41,7 +44,11 @@ class LinuxUsbWriterTests(unittest.TestCase):
                     "linux_disk_identity": lambda _: (1, 2, path),
                     "block_location": lambda device: path / device["maj:min"],
                 }):
-                    self.assertEqual(set(scan()), {"/dev/sdg"})
+                    rejected = {}
+                    self.assertEqual(set(scan(rejected)), {"/dev/sdg"})
+                    self.assertNotIn("/dev/sda", rejected)
+                    self.assertIn("read-only", rejected["/dev/sdb"])
+                    self.assertIn("Unmount", rejected["/dev/sde"])
                     (path / "holders" / "active").touch()
                     self.assertEqual(scan(), {})
 
@@ -50,3 +57,22 @@ class LinuxUsbWriterTests(unittest.TestCase):
         with patch.object(subprocess, "check_output", return_value=json.dumps({"blockdevices": [disk("/dev/sdb")]})):
             with patch.dict(scan.__globals__, {"block_location": lambda _: Path("/sys/devices/usb12345/fixture")}):
                 self.assertEqual(scan(), {})
+
+
+    def test_list_mode_needs_no_privilege_and_checks_the_optional_image_size(self):
+        command = writer["main"]
+
+        def scan(_):
+            return {"/dev/sdb": ("Fixture", 1024, 512, "identity")}
+
+        with TemporaryDirectory() as directory:
+            image = Path(directory) / "fixture.iso"
+            image.write_bytes(bytes(1536))
+            with patch.object(sys, "platform", "linux"):
+                with patch.object(sys, "argv", ["writer", "--list", str(image)]):
+                    with patch.dict(command.__globals__, linux_usb_disks=scan):
+                        with patch("os.geteuid", side_effect=AssertionError("preflight asked for root")):
+                            with patch("os.open", side_effect=AssertionError("preflight opened a raw device")):
+                                with redirect_stdout(io.StringIO()) as output:
+                                    self.assertEqual(command(), 1)
+                                self.assertIn("image does not fit", output.getvalue())

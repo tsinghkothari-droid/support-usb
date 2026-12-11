@@ -31,7 +31,7 @@ def startup_disks():
     return whole
 
 
-def external_usb_disks():
+def external_usb_disks(rejected=None):
     startup = startup_disks()
     disks = diskutil_plist("list", "-plist", "external", "physical")
     result = {}
@@ -39,9 +39,18 @@ def external_usb_disks():
         if identifier in startup or not re.fullmatch(r"disk[0-9]+", identifier):
             continue
         info = diskutil_plist("info", "-plist", identifier)
-        if (info.get("DeviceIdentifier") != identifier or info.get("WholeDisk") is not True
-                or info.get("Internal") is not False or info.get("BusProtocol") != "USB"
-                or info.get("WritableMedia") is not True or not info.get("DeviceTreePath")):
+        reason = None
+        if info.get("DeviceIdentifier") != identifier or info.get("WholeDisk") is not True or info.get("Internal") is not False:
+            reason = "Could not confirm a whole external disk."
+        elif info.get("BusProtocol") != "USB":
+            reason = "This disk uses a connection other than USB."
+        elif info.get("WritableMedia") is not True:
+            reason = "macOS reports this disk as read-only."
+        elif not info.get("DeviceTreePath") or not info.get("TotalSize"):
+            reason = "macOS did not report a usable disk identity and capacity."
+        if reason:
+            if rejected is not None:
+                rejected[identifier] = reason
             continue
         result[identifier] = (info["MediaName"], info["TotalSize"], info["DeviceBlockSize"], info["DeviceTreePath"])
     return result
@@ -71,7 +80,7 @@ def block_device_in_use(device):
     return any(child["type"] != "part" or block_device_in_use(child) for child in device.get("children", []))
 
 
-def linux_usb_disks():
+def linux_usb_disks(rejected=None):
     devices = json.loads(subprocess.check_output([
         "/usr/bin/lsblk", "--json", "--bytes", "--tree",
         "--output", "NAME,PATH,TYPE,TRAN,RO,SIZE,LOG-SEC,MAJ:MIN,MODEL,MOUNTPOINTS",
@@ -79,17 +88,26 @@ def linux_usb_disks():
     result = {}
     for device in devices:
         path = device["path"]
-        if (device["type"] != "disk" or device["tran"] != "usb" or device["ro"] not in (False, 0)
-                or not isinstance(path, str) or not re.fullmatch(r"/dev/sd[a-z]+", path) or not device["size"]):
+        if device["type"] != "disk" or device["tran"] != "usb" or not isinstance(path, str):
             continue
-        try:
-            identity = linux_disk_identity(device)
-            if identity is None or block_device_in_use(device):
-                continue
-        except (OSError, ValueError):
-            # A disk can disappear during discovery. Never offer an unverified device.
-            continue
-        result[path] = (device.get("model") or "USB disk", device["size"], device["log-sec"], identity)
+        if not re.fullmatch(r"/dev/sd[a-z]+", path) or not device["size"]:
+            reason = "Linux did not report a supported disk path and capacity."
+        elif device["ro"] not in (False, 0):
+            reason = "Linux reports this disk as read-only."
+        else:
+            try:
+                identity = linux_disk_identity(device)
+                if identity is None:
+                    reason = "Could not confirm the USB disk identity."
+                elif block_device_in_use(device):
+                    reason = "Unmount this disk's volumes and stop other users of the disk."
+                else:
+                    result[path] = (device.get("model") or "USB disk", device["size"], device["log-sec"], identity)
+                    continue
+            except (OSError, ValueError):
+                reason = "The disk disappeared or its identity could not be read."
+        if rejected is not None:
+            rejected[path] = reason
     return result
 
 
@@ -162,16 +180,43 @@ def write_image(image, device, size, expected, *, disk_size, block_size, flush=N
             raise OSError("The previous backup partition table could not be cleared")
 
 
+def image_fits(image_size, size, block_size):
+    return block_size > 0 and 0 < image_size <= size and image_size % block_size == 0 and size % block_size == 0
+
+
+def list_usb_disks(usb_disks, image_path):
+    image_size = image_path.stat().st_size if image_path else None
+    rejected = {}
+    disks = usb_disks(rejected)
+    available = False
+    for name, (model, size, block_size, _) in disks.items():
+        if image_size is not None and not image_fits(image_size, size, block_size):
+            rejected[name] = "The image does not fit the disk or its block size."
+            continue
+        print(f"{name}  {model}  {size / 1_000_000_000:.2f} GB  Available")
+        available = True
+    for name, reason in rejected.items():
+        print(f"{name}  {reason}")
+    if not disks and not rejected:
+        print("No external USB disk was detected. Check the connection or try another USB port.")
+    return available
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("iso", type=Path)
+    parser.add_argument("iso", nargs="?", type=Path)
+    parser.add_argument("--list", action="store_true", help="Check USB availability without opening a disk for writing")
     parser.add_argument("--checksums", type=Path, help="The verified release SHA256SUMS file")
     args = parser.parse_args()
     macos = sys.platform == "darwin"
-    if (not macos and sys.platform != "linux") or os.geteuid() != 0:
-        parser.error("Run this on macOS or Linux with sudo from the verified Support USB source bundle")
+    if not macos and sys.platform != "linux":
+        parser.error("Run this on macOS or Linux from the verified Support USB source bundle")
+    if not args.list and (args.iso is None or os.geteuid() != 0):
+        parser.error("Supply an ISO and run the writer with sudo")
     usb_disks = external_usb_disks if macos else linux_usb_disks
     try:
+        if args.list:
+            return 0 if list_usb_disks(usb_disks, args.iso) else 1
         manifest = args.checksums or args.iso.with_name("SHA256SUMS")
         expected = expected_checksum(manifest, args.iso.name)
         with args.iso.open("rb") as image:
@@ -192,7 +237,7 @@ def main():
             if name not in disks:
                 raise ValueError("Select a whole disk from the external USB list")
             model, size, block_size, identity = disks[name]
-            if block_size <= 0 or source.st_size > size or source.st_size % block_size or size % block_size:
+            if not image_fits(source.st_size, size, block_size):
                 raise ValueError("The ISO does not fit this USB disk or its block size")
             if input(f"Type ERASE {name} to replace all files on {model}: ") != f"ERASE {name}":
                 raise ValueError("USB replacement was cancelled")
@@ -220,4 +265,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
