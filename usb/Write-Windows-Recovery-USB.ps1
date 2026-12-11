@@ -179,7 +179,8 @@ try {
             throw 'The selected USB changed before writing.'
         }
         foreach ($lock in $locks) { [SupportUsbWindowsDisk]::Dismount($lock) }
-        $device = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite, 4096, $false)
+        # Keep FileStream from reading beyond the disk when it reads the final sector.
+        $device = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite, 1, $false)
         try {
             Write-Host 'Writing and verifying the USB. Keep it connected.'
             Write-RecoveryImage $image $device $disk.Size $sectors $expected

@@ -42,7 +42,7 @@ try {
             if ([SupportUsbWindowsDisk]::DeviceNumber($handle) -ne $disk.Number) {
                 throw 'The raw fixture handle points to another disk.'
             }
-            $stream = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite, 4096, $false)
+            $stream = [IO.FileStream]::new($handle, [IO.FileAccess]::ReadWrite, 1, $false)
             try {
                 Write-RecoveryImage $source $stream $disk.Size $disk.LogicalSectorSize (Get-LimitedSha256 $source $source.Length)
                 $stream.Position = $disk.Size - $disk.LogicalSectorSize
