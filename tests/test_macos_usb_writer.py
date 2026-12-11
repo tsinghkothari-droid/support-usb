@@ -52,11 +52,24 @@ class MacUsbWriterTests(unittest.TestCase):
             manifest = Path(directory) / "SHA256SUMS"
             manifest.write_text(f"{digest}  {source.name}\n")
             self.assertEqual(WRITER["expected_checksum"](manifest, source.name), digest)
+            geometry = {"disk_size": len(data) + 512, "block_size": 512}
             with source.open("rb") as image, output.open("r+b", buffering=0) as mock_disk:
-                WRITER["write_image"](image, mock_disk, len(data), digest)
+                WRITER["write_image"](image, mock_disk, len(data), digest, **geometry)
                 with self.assertRaisesRegex(OSError, "Read-back verification failed"):
-                    WRITER["write_image"](image, mock_disk, len(data), "0" * 64)
+                    WRITER["write_image"](image, mock_disk, len(data), "0" * 64, **geometry)
             self.assertEqual(output.read_bytes(), data + b"\xff" * 512)
+
+    def test_image_that_fills_the_disk_preserves_its_own_backup_header(self):
+        data = b"\0" * 512 + b"EFI PART".ljust(512, b"\xff")
+        with TemporaryDirectory() as directory:
+            fixture = Path(directory) / "device-fixture"
+            fixture.write_bytes(b"\xff" * len(data))
+            with fixture.open("r+b", buffering=0) as stream:
+                WRITER["write_image"](
+                    io.BytesIO(data), stream, len(data), sha256(data).hexdigest(),
+                    disk_size=len(data), block_size=512,
+                )
+            self.assertEqual(fixture.read_bytes(), data)
 
     @unittest.skipUnless(
         sys.platform == "darwin" and os.environ.get("SUPPORT_USB_TEST_MACOS_DEVICE") == "1",
@@ -77,7 +90,16 @@ class MacUsbWriterTests(unittest.TestCase):
                 descriptor = os.open(raw, os.O_RDWR | os.O_EXCL | os.O_NOFOLLOW)
                 with os.fdopen(descriptor, "r+b", buffering=0) as stream:
                     self.assertTrue(stat.S_ISCHR(os.fstat(stream.fileno()).st_mode))
-                    WRITER["write_image"](io.BytesIO(payload), stream, len(payload), sha256(payload).hexdigest())
+                    info = WRITER["diskutil_plist"]("info", "-plist", device)
+                    disk_size, block_size = info["TotalSize"], info["DeviceBlockSize"]
+                    stream.seek(disk_size - block_size)
+                    stream.write(b"EFI PART".ljust(block_size, b"\xff"))
+                    WRITER["write_image"](
+                        io.BytesIO(payload), stream, len(payload), sha256(payload).hexdigest(),
+                        disk_size=disk_size, block_size=block_size,
+                    )
+                    stream.seek(disk_size - block_size)
+                    self.assertEqual(stream.read(block_size), bytes(block_size))
             finally:
                 subprocess.run([hdiutil, "detach", "-quiet", device], check=True)
 

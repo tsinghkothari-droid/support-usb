@@ -68,7 +68,16 @@ def digest_bytes(stream, length):
     return digest.hexdigest()
 
 
-def write_image(image, device, size, expected):
+def write_image(image, device, size, expected, *, disk_size, block_size):
+    tail_offset = disk_size - block_size
+    old_gpt_backup = False
+    if size <= tail_offset:
+        device.seek(tail_offset)
+        tail = device.read(block_size)
+        if len(tail) != block_size:
+            raise OSError("Could not read the USB's final logical block")
+        old_gpt_backup = tail.startswith(b"EFI PART")
+
     image.seek(0)
     device.seek(0)
     remaining = size
@@ -83,10 +92,18 @@ def write_image(image, device, size, expected):
                 raise OSError("The USB drive stopped accepting writes")
             view = view[written:]
         remaining -= len(data)
+    if old_gpt_backup:
+        device.seek(tail_offset)
+        if device.write(bytes(block_size)) != block_size:
+            raise OSError("Could not clear the previous backup partition table")
     os.fsync(device.fileno())
     device.seek(0)
     if digest_bytes(device, size) != expected:
         raise OSError("Read-back verification failed. Rewrite the USB before using it")
+    if old_gpt_backup:
+        device.seek(tail_offset)
+        if device.read(block_size) != bytes(block_size):
+            raise OSError("The previous backup partition table could not be cleared")
 
 
 def main():
@@ -117,7 +134,7 @@ def main():
             if name not in disks:
                 raise ValueError("Select a whole disk from the external USB list")
             model, size, block_size, _ = disks[name]
-            if source.st_size > size or block_size <= 0 or source.st_size % block_size:
+            if block_size <= 0 or source.st_size > size or source.st_size % block_size or size % block_size:
                 raise ValueError("The ISO does not fit this USB disk or its block size")
             if input(f"Type ERASE {name} to replace all files on {model}: ") != f"ERASE {name}":
                 raise ValueError("USB replacement was cancelled")
@@ -131,7 +148,7 @@ def main():
                         or external_usb_disks().get(name) != disks[name]):
                     raise ValueError("The selected USB changed before writing")
                 print("Writing and verifying the USB. Keep it connected…", flush=True)
-                write_image(image, device, source.st_size, expected)
+                write_image(image, device, source.st_size, expected, disk_size=size, block_size=block_size)
             subprocess.run([DISKUTIL, "eject", name], check=True, timeout=30)
     except (EOFError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"USB preparation stopped: {error}\n")
