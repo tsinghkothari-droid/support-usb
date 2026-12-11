@@ -6,6 +6,7 @@ import runpy
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+from textwrap import indent
 
 from install_ubuntu_vm import BOOT_UNIT, DISK_BYTES, DISK_GUID, MACHINE, PARTITION_GUID, ROOT, SERIAL, run_vm
 
@@ -39,25 +40,30 @@ def seed_volume(work, *, reject_mismatch=False):
     ).strip()
     recipe_text = recipe["kickstart"](record, "support-fedora", "supportowner", hash_value)
     recipe_text = recipe_text.replace("graphical\n", "cmdline\n", 1)
-    recipe_text = recipe_text.replace(
-        "GUARD_SOURCE = ", 'open("/dev/ttyS0", "w").write("SUPPORT_USB_DISK_CHECK_STARTED\\n")\nGUARD_SOURCE = ', 1
-    ).replace(
-        'print("Verified the selected installation disk.")',
-        'open("/dev/ttyS0", "w").write("SUPPORT_USB_DISK_CHECK_PASSED\\n")',
-        1,
-    )
-    if reject_mismatch:
-        failure = '    raise SystemExit(f"Installation stopped before disk setup: {error}") from None'
-        if failure not in recipe_text:
-            raise RuntimeError("Could not instrument the installer disk guard")
-        recipe_text = recipe_text.replace(
-            failure,
-            '    if "different computer" in str(error):\n'
-            '        with open("/dev/ttyS0", "w") as serial:\n'
-            '            serial.write("SUPPORT_USB_DISK_CHECK_REJECTED\\nSUPPORT_USB_INSTALL_ERROR\\n")\n'
-            + failure,
-            1,
-        )
+    before, pre = recipe_text.split("%pre ", 1)
+    options, guard = pre.split("\n", 1)
+    guard, after = guard.split("\n%end", 1)
+    recipe_text = f"""{before}%pre {options}
+import subprocess
+import traceback
+
+with open("/dev/ttyS0", "w", buffering=1) as serial:
+    serial.write("SUPPORT_USB_DISK_CHECK_STARTED\\n")
+    try:
+{indent(guard, "        ")}
+    except (Exception, SystemExit) as error:
+        traceback.print_exc(file=serial)
+        if isinstance(error, SystemExit) and "different computer" in str(error):
+            serial.write("SUPPORT_USB_DISK_CHECK_REJECTED\\n")
+        else:
+            subprocess.run(
+                ["lsblk", "--bytes", "--output", "PATH,SIZE,SERIAL,TRAN,RM,RO,PTUUID,PARTUUID,MOUNTPOINTS"],
+                stdout=serial, stderr=serial, timeout=15,
+            )
+        serial.write("SUPPORT_USB_INSTALL_ERROR\\n")
+        raise
+    serial.write("SUPPORT_USB_DISK_CHECK_PASSED\\n")
+%end{after}"""
     recipe_text += f"""
 %post --erroronfail --log=/root/support-usb-test-post.log
 set -eu
