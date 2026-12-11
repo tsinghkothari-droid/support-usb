@@ -46,8 +46,16 @@ if sys.argv[1] == 'usb':
     assert 'usb' in ancestry.split(), ancestry
 key = pathlib.Path('/tmp/boot-test-controller')
 run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key))
-card = json.loads(run('python3', '/opt/support-usb/session.py', 'start', '--controller-ip', '127.0.0.1',
-                     '--public-key', str(key)+'.pub', '--mode', 'diagnostics', '--minutes', '1'))
+if sys.argv[2] == 'check-network-report':
+    output = subprocess.run(
+        ['runuser', '-u', 'support', '--', 'sh', '/opt/support-usb/Start-Linux.sh', '--terminal'],
+        input=str(key) + '.pub\n127.0.0.1\n\ny\n', check=True, text=True, capture_output=True,
+    ).stdout
+    card = json.loads(output[output.index('{\n'):])
+    assert card['mode'] == 'diagnostics', card
+else:
+    card = json.loads(run('python3', '/opt/support-usb/session.py', 'start', '--controller-ip', '127.0.0.1',
+                         '--public-key', str(key)+'.pub', '--mode', 'diagnostics', '--minutes', '1'))
 scanned = transport.scan('127.0.0.1', 22222)
 assert card['fingerprint'] == scanned['fingerprint']
 device = dict(scanned, username='root', transport='session', platform='linux')
@@ -55,7 +63,10 @@ result = transport.execute(device, key, {'operation':'diagnostic','name':'system
 assert result['exit_code'] == 0 and 'Debian' in result['stdout'], result
 denied = transport.execute(device, key, {'operation':'exec','command':'id'})
 assert denied['exit_code'] == 126, denied
-run('python3', '/opt/support-usb/session.py', 'stop')
+if sys.argv[2] == 'check-network-report':
+    run('runuser', '-u', 'support', '--', 'sh', '/opt/support-usb/Stop-Linux.sh', '--terminal')
+else:
+    run('python3', '/opt/support-usb/session.py', 'stop')
 print('SUPPORT_USB_BOOT_OK', flush=True)
 '''
 

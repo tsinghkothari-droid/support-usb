@@ -45,13 +45,19 @@ def main():
         parser.error("A session directory already exists. Stop the previous session first.")
     if not args.controller_ip or not args.public_key or not 1 <= args.minutes <= 120:
         parser.error("Specify --controller-ip, --public-key, and a duration of 1–120 minutes.")
-    controller_ip = str(ipaddress.ip_address(args.controller_ip))
+    try:
+        controller_ip = str(ipaddress.ip_address(args.controller_ip))
+    except ValueError:
+        parser.error("Enter the controller's IPv4 or IPv6 address.")
     if "%" in controller_ip:
         parser.error("Use an address without a zone identifier.")
     bundle = Path(__file__).resolve().parent
     sys.path.insert(0, str(bundle))
     from support_usb.transport import public_key, fingerprint
-    key = public_key(Path(args.public_key).read_text())
+    try:
+        key = public_key(Path(args.public_key).read_text())
+    except (OSError, ValueError):
+        parser.error("Select a readable Ed25519 controller public key exported by Support USB.")
     for executable in ("systemctl", "systemd-run", "ssh-keygen", "/usr/sbin/sshd"):
         if not shutil.which(executable):
             parser.error(f"Missing {executable}. Install OpenSSH server and systemd first.")
