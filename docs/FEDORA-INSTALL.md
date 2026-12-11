@@ -26,5 +26,7 @@ The bootloader and the entire installation are restricted to the matched disk.
 If verification fails, check `/tmp/support-usb-disk-check.log` in the installer environment.
 Keep the Kickstart private because it includes a disk record and an account password hash.
 
-The generated Fedora 44 file passes the upstream syntax validator.
-A complete install into a disposable VM with two disks is pending.
+The generated Fedora 44 file passed the upstream syntax validator.
+The [matching-record VM](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48691385818/job/149667379893) installed Fedora, booted to graphical login from the intended disk, and left the spare disk unchanged.
+The [wrong-record VM](https://github.com/tsinghkothari-droid/support-usb/actions/runs/48691385818/job/149667379498) refused installation and left both disks unchanged.
+Physical Fedora installation is still pending.

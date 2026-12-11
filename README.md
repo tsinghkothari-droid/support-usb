@@ -22,6 +22,7 @@ An AI can run fixed diagnostics and propose commands. Choose per-command approva
 | Distribution choice | Ubuntu, Mint, Fedora, Debian catalog and installation plans |
 | Bootable live USB | Debian/XFCE build recipe; development downloads publish only after BIOS and UEFI boot checks |
 | Ubuntu Desktop installation | Experimental seed for a verified disk and official Ubuntu 24.04 installer |
+| Fedora Workstation installation | Experimental Fedora 44 Kickstart with verified-disk setup over wired networking |
 | Hermes on Ubuntu | Optional first boot setup for GUI, terminal and gateway |
 
 This is a development prototype, not a finished commercial appliance.
@@ -128,6 +129,7 @@ Read [SECURITY.md](SECURITY.md) for the threat model and [the architecture](docs
 
 For a dedicated Ubuntu Desktop computer, see the [experimental disk-bound installation recipe](docs/UBUNTU-INSTALL.md).
 The separate recipe requires an owner-selected disk and Ubuntu installer media.
+For Fedora 44 Workstation over wired networking, use [the verified-disk Fedora recipe](docs/FEDORA-INSTALL.md).
 
 For an existing Ubuntu 24.04 computer, try the [Hermes installation recipe](docs/HERMES-ON-UBUNTU.md).
 It provisions the browser and terminal interfaces and enables the gateway at boot.

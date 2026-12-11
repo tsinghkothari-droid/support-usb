@@ -82,7 +82,7 @@ The recipe follows the [Debian Live Manual](https://live-team.pages.debian.net/l
 ## Build workflow and retries
 
 The manual **Build and test live image** workflow retains the ISO before testing it as a CD and as USB storage under BIOS and UEFI.
-It publishes from `main` when the owner selects `publish` and the live image, controller, Ubuntu installation, and Hermes checks all pass.
+It publishes from `main` when the owner selects `publish` and the live image, controller, Ubuntu, Fedora, and Hermes checks all pass.
 For a test-only correction, `reuse_run_id` can retrieve a previous image from this workflow on `main`.
 The workflow verifies artifact checksums and rejects reuse when any live-image input file changed.
 `image-build.json` records the original image commit and input hashes. The source archive contains the release checkout.
