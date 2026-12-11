@@ -37,14 +37,24 @@ class Pair(Scan):
     local_hostname: str = Field(default="", max_length=RECONNECT_HOSTNAME_MAX_LENGTH)
 
 
-class LinuxConnectionCard(BaseModel):
+class ConnectionCard(BaseModel):
     addresses: str = Field(min_length=1, max_length=4096)
+    fingerprint: str = Field(pattern=r"^SHA256:[A-Za-z0-9+/]{43}$")
+
+
+class LinuxConnectionCard(ConnectionCard):
     port: Literal[22222]
     username: Literal["root"]
     transport: Literal["session"]
     mode: Literal["diagnostics", "assisted"]
-    fingerprint: str = Field(pattern=r"^SHA256:[A-Za-z0-9+/]{43}$")
     expires: float
+
+
+class WindowsConnectionCard(ConnectionCard):
+    platform: Literal["windows"]
+    transport: Literal["ssh"]
+    port: int = Field(ge=1, le=65535)
+    username: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_.@\\-]{0,63}$")
 
 
 class Command(BaseModel):
@@ -129,11 +139,19 @@ def create_app(store, runner=transport.execute):
         key = store.ensure_identity()
         return {"public_key": key, "fingerprint": transport.fingerprint(key)}
 
-    @app.post("/api/linux-connection-card", dependencies=auth)
-    def connection_card(card: LinuxConnectionCard):
-        now = time.time()
-        if not isfinite(card.expires) or card.expires <= now:
-            raise ValueError("This support session has expired. Start a new session on the target.")
+    @app.post("/api/connection-card", dependencies=auth)
+    def connection_card(card: LinuxConnectionCard | WindowsConnectionCard):
+        if isinstance(card, LinuxConnectionCard):
+            now = time.time()
+            if not isfinite(card.expires) or card.expires <= now:
+                raise ValueError("This support session has expired. Start a new session on the target.")
+            mode = card.mode
+            minutes = max(1, int(min(card.expires - now, 30 * 60) // 60))
+            platform = "linux"
+        else:
+            mode = "diagnostics"
+            minutes = 30
+            platform = "windows"
         addresses = {}
         for value in card.addresses.split():
             try:
@@ -147,7 +165,7 @@ def create_app(store, runner=transport.execute):
             raise ValueError("The target did not report a usable IP address. Connect its network and start a new session.")
         return card.model_dump(exclude={"expires"}) | {
             "addresses": [str(address) for address in sorted(addresses, key=lambda address: address.version)],
-            "minutes": max(1, int(min(card.expires - now, 30 * 60) // 60)),
+            "minutes": minutes, "mode": mode, "platform": platform,
         }
 
     @app.post("/api/scan", dependencies=auth)

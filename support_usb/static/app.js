@@ -145,20 +145,20 @@ $("reconnect-form").onsubmit = async e => {
   }
 };
 $("pair-form").elements.platform.onchange = e => { if (e.target.value === "windows") { $("pair-form").elements.transport.value = "ssh"; $("pair-form").elements.port.value = 22; $("pair-form").elements.username.value = ""; } };
-$("load-linux-card").onclick = async () => {
-  const button = $("load-linux-card");
+$("load-connection-card").onclick = async () => {
+  const button = $("load-connection-card");
   button.disabled = true;
   $("pair-error").textContent = "";
   try {
     let card;
     try {
-      card = JSON.parse($("linux-card").value);
+      card = JSON.parse($("connection-card").value);
     } catch {
-      throw new Error("Paste the complete JSON connection card shown on the Linux target.");
+      throw new Error("Paste the complete JSON connection card shown on the target.");
     }
-    const result = await api("linux-connection-card", card);
+    const result = await api("connection-card", card);
     const fields = $("pair-form").elements;
-    fields.platform.value = "linux";
+    fields.platform.value = result.platform;
     fields.transport.value = result.transport;
     fields.username.value = result.username;
     fields.mode.value = result.mode;

@@ -78,7 +78,7 @@ Not every source commit has a published image. Release notes state exactly which
 - **Unbootable Windows/Linux:** use the [live-image build recipe](docs/LIVE-IMAGE.md) to boot an independent Linux desktop.
 
 Connect the controller and target through a trusted reachable network or an owner-configured VPN.
-In **Pair a computer**, enter the connection details or paste the JSON shown by the Linux launcher into **Use a Linux connection card**.
+In **Pair a computer**, enter the connection details or paste the JSON shown by the target launcher into **Use a connection card**.
 Choose a reachable IP if the target has several. Give the computer a name.
 Read the host key, then compare its fingerprint with the target's screen before pairing.
 If the key differs, stop and investigate. A host-key scan alone does not establish identity.

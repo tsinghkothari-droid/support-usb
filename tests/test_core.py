@@ -239,7 +239,7 @@ class APITests(unittest.TestCase):
         self.assertNotIn(self.store.token, response.text)
 
     def test_linux_connection_card_fills_fields_without_scanning_or_pairing(self):
-        endpoint = "/api/linux-connection-card"
+        endpoint = "/api/connection-card"
         card = {
             "addresses": "fd00:0::2 192.0.2.8 127.0.0.1 :: fe80::2 192.0.2.8 invalid",
             "port": 22222, "username": "root", "transport": "session", "mode": "assisted",
@@ -259,6 +259,16 @@ class APITests(unittest.TestCase):
             for unusable in ({"expires": time.time() - 1}, {"addresses": ":: 127.0.0.1 fe80::1"}):
                 self.assertEqual(self.client.post(endpoint, json=card | unusable, headers=self.headers).status_code, 400)
             scan.assert_not_called()
+        self.assertEqual(self.store.devices(), [])
+
+    def test_windows_connection_card_defaults_to_diagnostics(self):
+        endpoint = "/api/connection-card"
+        card = {"addresses": "192.0.2.8 fd00::2", "port": 22224, "username": "supportowner",
+                "platform": "windows", "transport": "ssh", "fingerprint": transport.fingerprint(KEY)}
+        result = self.client.post(endpoint, json=card, headers=self.headers)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json(), card | {"addresses": ["192.0.2.8", "fd00::2"],
+                                                "mode": "diagnostics", "minutes": 30})
         self.assertEqual(self.store.devices(), [])
 
     def test_full_approval_flow_and_replay(self):

@@ -37,7 +37,7 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
    The image's default boot entry starts after five seconds.
 6. Open **Start support session**. Select the exported `controller.pub` if prompted.
 7. Enter the controller's reachable IP and choose the access mode.
-   In the owner console, open **Pair a computer** and paste the target's JSON into **Use a Linux connection card**.
+   In the owner console, open **Pair a computer** and paste the target's JSON into **Use a connection card**.
    Read the host key, compare the fingerprint with the target, and approve the pairing.
 8. Open **Stop support session** when finished. Powering off the live environment also ends access.
 
