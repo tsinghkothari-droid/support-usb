@@ -111,9 +111,24 @@ class StoreTests(unittest.TestCase):
         def forbidden(*args):
             self.fail("Installation plans must not execute commands")
 
-        plan = Service(self.store, runner=forbidden).installation_plan(self.device["id"], "debian")
-        self.assertFalse(plan["writes_disk"])
-        self.assertEqual(plan["state"], "planning_only")
+        service = Service(self.store, runner=forbidden)
+        for distro, guide, installer, step in (
+            ("ubuntu", "UBUNTU-INSTALL.md", "ubuntu-24.04.4-desktop-amd64.iso", "Ubuntu Desktop 24.04"),
+            ("fedora", "FEDORA-INSTALL.md", "Fedora-Everything-netinst-x86_64-44-1.7.iso", "Fedora 44 Everything"),
+            ("debian", None, None, "explicitly select the installation disk"),
+            ("mint", None, None, "explicitly select the installation disk"),
+        ):
+            with self.subTest(distro=distro):
+                plan = service.installation_plan(self.device["id"], distro)
+                self.assertFalse(plan["writes_disk"])
+                self.assertEqual(plan["state"], "planning_only")
+                self.assertIn(step, " ".join(plan["next_steps"]))
+                if guide:
+                    self.assertTrue(plan["guide_url"].endswith("/" + guide))
+                    self.assertTrue(plan["installer_url"].endswith("/" + installer))
+                else:
+                    self.assertIsNone(plan["guide_url"])
+                    self.assertEqual(plan["installer_url"], plan["distribution"]["url"])
 
     def test_ai_has_no_pair_or_approval_tool(self):
         server = build_server(self.temp.name)
