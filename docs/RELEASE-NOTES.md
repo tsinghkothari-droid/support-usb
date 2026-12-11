@@ -27,9 +27,9 @@ Use this temporary environment only for an attended support session. Do not use 
   `python3 /opt/support-usb/Network-Check.py --controller IP` checks the local route to your controller.
 - On Windows, configure OpenSSH and restrict its firewall rule. Then open `Configure-Windows-Key.cmd` from the exported
   folder while signed in to a standard local account. Open `Show-Windows-Connection.cmd` to compare the host fingerprint.
-- Use the official Ubuntu Desktop 24.04 installer with the optional disk-verified seed. After first boot, open
-  **Ubuntu Support Connection** to find the pairing details. Open **Hermes Setup** to check progress, retry, or connect
-  your model account when the gateway is ready.
+- Use the official Ubuntu Desktop 24.04 installer with the optional disk-verified seed. Add
+  `--controller-public-key controller.pub` to install **Ubuntu Support Connection**. Add `--with-hermes` to install
+  **Hermes Setup**, where you can check progress, retry, and connect a model account when the gateway is ready.
 - For an eligible paired Ubuntu computer, run `python -m support_usb hermes-web DEVICE_ID` on the controller.
   Open the local URL printed by the command.
 - For computers on the same private VPN, pair with the target's VPN address. The saved SSH host key still identifies the target.
