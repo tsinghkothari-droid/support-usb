@@ -11,11 +11,11 @@ permissions:
 jobs:
   guard:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        args: ['--reject', '']
+        args: ['--reject', '', '--install']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -23,7 +23,7 @@ jobs:
       - name: Install VM tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq gdisk qemu-system-x86 xorriso
+          sudo apt-get install -y -qq gdisk ovmf qemu-system-x86 xorriso
           printf '%s\n' 'KERNEL=="kvm", GROUP:="kvm", MODE:="0660"' | sudo tee /etc/udev/rules.d/99-support-usb-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --action=change --sysname-match=kvm --settle
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: debian-guard-${{ matrix.args == '--reject' && 'mismatch' || 'match' }}
-          path: debian-guard.log
+          name: debian-guard-${{ matrix.args == '--reject' && 'mismatch' || matrix.args == '--install' && 'desktop' || 'match' }}
+          path: debian-guard*.log
           if-no-files-found: ignore
           retention-days: 7
