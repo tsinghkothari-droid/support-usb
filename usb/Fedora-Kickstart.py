@@ -21,10 +21,10 @@ import subprocess
 guard = {"__name__": "target_guard"}
 exec(compile(base64.b64decode(GUARD_SOURCE), "Install-Target.py", "exec"), guard)
 try:
-    for registry in ("passwd", "group"):
-        check = subprocess.run(["getent", registry, USERNAME], timeout=10, stdout=subprocess.DEVNULL)
-        if check.returncode != 2:
-            raise ValueError("Fedora already uses this account or group name, or validation failed")
+    for registry in ("/etc/passwd", "/etc/group"):
+        with Path(registry).open(encoding="utf-8") as entries:
+            if any(entry.startswith(USERNAME + ":") for entry in entries):
+                raise ValueError("Fedora already uses this account or group name")
     subprocess.run(["udevadm", "settle", "--timeout=20"], check=True, timeout=25)
     machine = Path("/sys/class/dmi/id/product_uuid").read_text().strip()
     disk = Path(guard["verify"](guard["inventory"](), json.loads(DISK_RECORD), machine))

@@ -17,7 +17,7 @@ set -eu
 test "$ID" = fedora
 test "$VERSION_ID" = 44
 test "$(hostname)" = support-fedora
-getent passwd supportowner >/dev/null
+id supportowner >/dev/null
 test "$(findmnt -n -o FSTYPE /)" = ext4
 lsblk --inverse --noheadings --output SERIAL "$(findmnt -n -o SOURCE /)" | grep -Fxq SUPPORT_USB_TARGET
 systemctl is-active --quiet display-manager.service

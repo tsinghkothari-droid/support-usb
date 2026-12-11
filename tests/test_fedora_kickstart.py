@@ -19,9 +19,13 @@ class FedoraKickstartTest(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             machine_file = root / "product_uuid"
+            passwd = root / "passwd"
+            group = root / "group"
             by_id = root / "by-id"
             storage = root / "storage.ks"
             by_id.mkdir()
+            passwd.write_text("root:x:0:0:root:/root:/bin/bash\n")
+            group.write_text("root:x:0:\n")
             disks = []
             for serial in ("target", "spare"):
                 device = root / serial
@@ -37,6 +41,8 @@ class FedoraKickstartTest(unittest.TestCase):
             self.assertIn("from pathlib import Path\n", pre_script)
             pre_script = pre_script.replace("from pathlib import Path\n", "", 1)
             mapped_paths = {
+                "/etc/passwd": passwd,
+                "/etc/group": group,
                 "/sys/class/dmi/id/product_uuid": machine_file,
                 "/dev/disk/by-id": by_id,
                 "/tmp/support-usb-storage.ks": storage,
@@ -46,7 +52,8 @@ class FedoraKickstartTest(unittest.TestCase):
                 return mapped_paths[value] if value in mapped_paths else Path(value)
 
             def run_command(command, **_kwargs):
-                return subprocess.CompletedProcess(command, 2 if command[0] == "getent" else 0)
+                self.assertEqual(command, ["udevadm", "settle", "--timeout=20"])
+                return subprocess.CompletedProcess(command, 0)
 
             with (
                 patch.object(subprocess, "run", side_effect=run_command),
@@ -59,6 +66,18 @@ class FedoraKickstartTest(unittest.TestCase):
                 self.assertFalse(storage.exists())
 
                 machine_file.write_text(MACHINE)
+                for registry, entry in (
+                    (passwd, "supportowner:x:1000:1000::/home/supportowner:/bin/bash\n"),
+                    (group, "supportowner:x:1000:\n"),
+                ):
+                    with self.subTest(registry=registry.name):
+                        original = registry.read_text()
+                        registry.write_text(original + entry)
+                        with self.assertRaisesRegex(SystemExit, "already uses this account or group"):
+                            exec(pre_script, {"Path": path_for})
+                        self.assertFalse(storage.exists())
+                        registry.write_text(original)
+
                 disks[0]["mountpoints"] = ["/mnt/in-use"]
                 with self.assertRaisesRegex(SystemExit, "Could not verify exactly one eligible disk"):
                     exec(pre_script, {"Path": path_for})
