@@ -7,6 +7,7 @@ on:
       - 'usb/Install-Target.py'
       - 'usb/Ubuntu-Autoinstall.py'
       - 'tests/install_ubuntu_vm.py'
+      - 'tests/check_ubuntu_netplan.py'
       - '.github/workflows/ubuntu-autoinstall.yml'
 permissions:
   contents: read
@@ -20,6 +21,10 @@ jobs:
           persist-credentials: false
       - name: Install VM tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq gdisk qemu-system-x86 ovmf xorriso
+      - name: Verify generated NetworkManager Wi-Fi profiles
+        run: |
+          sudo apt-get install -y -qq netplan.io
+          sudo python3 tests/check_ubuntu_netplan.py
       - name: Configure KVM on the disposable runner
         run: |
           printf '%s\n' 'KERNEL=="kvm", GROUP:="kvm", MODE:="0660"' | sudo tee /etc/udev/rules.d/99-support-usb-kvm.rules

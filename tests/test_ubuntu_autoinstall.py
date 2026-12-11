@@ -91,6 +91,11 @@ class AutoinstallTests(unittest.TestCase):
         self.assertEqual(wifi["access-points"], {name: {"password": "fake passphrase", "hidden": True}})
         self.assertEqual(document["autoinstall"]["interactive-sections"], [])
 
+    def test_seed_refuses_duplicate_wifi_profiles(self):
+        with self.assertRaisesRegex(ValueError, "Enter each Wi-Fi name once"):
+            recipe["wifi_network"]("02:00:00:AA:BB:CC", "Office", "fixture passphrase",
+                                   backups=[("Office", "duplicate backup", False)])
+
     def test_optional_hermes_seed_stages_bundled_installer_and_retry_timer(self):
         target = test_install_target.InstallTargetTests()
         target.setUp()
