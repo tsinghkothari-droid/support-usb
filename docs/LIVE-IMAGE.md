@@ -102,6 +102,10 @@ For your own WireGuard network, [import a private profile](PRIVATE-NETWORK.md) o
 
 - **USB missing from the boot menu.** Plug the drive directly into the computer. If it disappears, try another port. Check that your image writer still sees it before attempting another write. Use another drive if it continues to disconnect.
 - **Unable to find a medium containing a live file system.** The kernel started but could not find the live filesystem. Check the image checksum and try a direct image write if you used a multi-boot loader.
+- **The installed operating system does not start.** Open **Check boot and storage** in the recovery desktop.
+  The report shows firmware mode, Secure Boot status, detected drives, EFI partitions, and visible encryption containers.
+  It omits drive paths, serial numbers, and mount locations. From a terminal, run `python3 /opt/support-usb/Boot-Check.py`.
+  Add `--save boot-report.txt` to save a copy that you can share.
 - **Desktop does not load.** Open a text console with Ctrl+Alt+F2. Use the live account `support` and password `live`.
   Run `sh /opt/support-usb/Start-Linux.sh --terminal` to start a session.
   Follow the prompts to select the controller key, enter its IP, and approve access.

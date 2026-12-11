@@ -5,9 +5,9 @@ import os
 from pathlib import Path
 import platform
 import re
-import subprocess
 
 from support_usb.process import run_bounded
+from support_usb.recovery_report import desktop_report, save_report
 from support_usb.transport import host_address
 
 
@@ -129,39 +129,6 @@ def format_report(results, has_controller, *, shareable=False):
     return "\n".join(lines) + "\n"
 
 
-def save_report(path, report):
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as output_file:
-        output_file.write(report)
-
-
-def desktop_report(report, shareable):
-    title = "Support USB network check"
-    save = "Save shareable report"
-    result = subprocess.run(
-        ["zenity", "--text-info", "--title", title, "--width=680", "--height=520", "--extra-button", save],
-        input=report, capture_output=True, text=True,
-    )
-    if result.stdout.strip() != save:
-        return
-    while True:
-        selection = subprocess.run(
-            ["zenity", "--file-selection", "--save", "--title", save,
-             "--filename", str(Path.home() / "support-usb-network.txt")],
-            capture_output=True, text=True,
-        )
-        if selection.returncode:
-            return
-        try:
-            save_report(Path(selection.stdout.removesuffix("\n")), shareable)
-        except OSError:
-            subprocess.run(["zenity", "--error", "--text", "Choose a new filename in a writable folder."],
-                           check=False)
-            continue
-        subprocess.run(["zenity", "--info", "--text", "The shareable network report is saved."], check=False)
-        return
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--controller", type=host_address, help="Check the local route to this controller IP")
@@ -183,7 +150,9 @@ def main():
     try:
         if args.desktop:
             desktop_report(format_report(results, args.controller),
-                           format_report(results, args.controller, shareable=True))
+                           format_report(results, args.controller, shareable=True),
+                           title="Support USB network check", filename="support-usb-network.txt",
+                           saved_message="The shareable network report is saved.")
         elif args.save:
             save_report(args.save, format_report(results, args.controller, shareable=True))
         else:

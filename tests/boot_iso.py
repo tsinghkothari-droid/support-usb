@@ -35,6 +35,16 @@ if sys.argv[3] == 'secure-boot':
     # efivarfs starts each file with four attribute bytes, followed by the value.
     assert (efivars / ('SecureBoot-' + efi_global)).read_bytes()[4:] == b'\x01', 'Secure Boot is disabled'
     assert (efivars / ('SetupMode-' + efi_global)).read_bytes()[4:] == b'\x00', 'UEFI is in setup mode'
+boot_check = ['runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Boot-Check.py']
+boot_report = pathlib.Path('/tmp/support-usb-shareable-boot.txt')
+run(*boot_check, '--save', str(boot_report))
+saved_boot = boot_report.read_text()
+expected_mode = 'Legacy BIOS' if sys.argv[3] == 'bios' else 'UEFI'
+assert f'Boot mode: {expected_mode}' in saved_boot, saved_boot
+assert 'Live recovery medium: ISO 9660' in saved_boot, saved_boot
+assert ('Drive 1: USB' if sys.argv[1] == 'usb' else 'Optical drive 1:') in saved_boot, saved_boot
+assert '/dev/' not in saved_boot and '/run/live/' not in saved_boot, saved_boot
+assert boot_report.stat().st_mode & 0o777 == 0o600
 if sys.argv[2] == 'check-network-report':
     output = run('runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Network-Check.py',
                  '--controller', '127.0.0.1')
