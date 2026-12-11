@@ -323,8 +323,10 @@ class ProcessTests(unittest.TestCase):
             state = Path(directory)/"state"
             destination = Path(directory)/"USB"
             subprocess.run([sys.executable, "-m", "support_usb", "--state", str(state),
-                            "export-usb", str(destination)], check=True, capture_output=True)
+                            "export-usb", str(destination), "--controller-ip", "192.0.2.42"],
+                           check=True, capture_output=True)
             self.assertTrue((destination/"controller.pub").exists())
+            self.assertEqual((destination/"controller.ip").read_text(), "192.0.2.42\n")
             secret = (state/"owner-token").read_bytes()
             for file in destination.rglob("*"):
                 if file.is_file():
