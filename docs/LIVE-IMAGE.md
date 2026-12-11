@@ -91,6 +91,14 @@ Add the ISO path after `--list` to check whether the image fits.
 ### Write the recovery USB from Windows
 
 Verify the signed checksums and source archive as described in the release notes. Extract the archive onto the Windows system drive.
+To check disk availability first, run this command in the extracted source folder.
+
+```powershell
+.\usb\Write-Windows-Recovery-USB.cmd -List
+```
+
+Add `-Iso` and the image path to check whether the image fits.
+
 Right-click **Write-Windows-Recovery-USB.cmd** in the extracted source's `usb` folder and select **Run as administrator**.
 Enter the ISO path, close applications using the USB, and confirm its disk number in the writer.
 Windows locks the selected volumes while the writer replaces and checks the data. Use **Safely Remove Hardware** after it succeeds.
