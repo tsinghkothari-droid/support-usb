@@ -16,6 +16,9 @@ jobs:
       - name: Test the SSH connection card with Windows listener fixtures
         shell: powershell
         run: .\tests\test-windows-connection.ps1
+      - name: Test controller key add and removal
+        shell: powershell
+        run: .\tests\test-windows-key.ps1
   windows-ssh-integration:
     runs-on: windows-2025
     timeout-minutes: 8
