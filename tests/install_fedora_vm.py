@@ -73,7 +73,7 @@ echo SUPPORT_USB_INSTALL_ERROR >/dev/ttyS0
     volume = work / "supportks.img"
     with volume.open("xb") as stream:
         stream.truncate(64 * 1024**2)
-    subprocess.run(["mformat", "-i", str(volume), "-F", "-v", "SUPPORTKS", "::"], check=True)
+    subprocess.run(["mformat", "-i", str(volume), "-T", "131072", "-F", "-v", "SUPPORTKS", "::"], check=True)
     subprocess.run(["mcopy", "-i", str(volume), str(seed), "::ks.cfg"], check=True)
     return volume
 
@@ -91,8 +91,14 @@ def main():
         for filename in ("vmlinuz", "initrd.img"):
             subprocess.run(installer + ["-osirrox", "on", "-extract", f"/images/pxeboot/{filename}",
                                         str(work / filename)], check=True)
-        metadata = subprocess.check_output(installer + ["-pvd_info"], text=True)
-        label, = (line.split(":", 1)[1].strip() for line in metadata.splitlines() if line.startswith("Volume id"))
+        with iso.open("rb") as image:
+            image.seek(16 * 2048)
+            descriptor = image.read(2048)
+        if descriptor[:7] != b"\x01CD001\x01":
+            raise ValueError("The Fedora ISO lacks the expected primary volume descriptor")
+        label = descriptor[40:72].decode("ascii").strip()
+        if label != "Fedora-E-dvd-x86_64-44":
+            raise ValueError(f"Unexpected Fedora ISO label: {label!r}")
         seed = seed_volume(work)
         nvram = work / "vars.fd"
         monitor = work / "qmp.sock"
