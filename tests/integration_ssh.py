@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support_usb import transport  # noqa: E402
 from support_usb.service import Service  # noqa: E402
 from support_usb.state import Store  # noqa: E402
+from rdp_login_fixture import verify_rdp_login  # noqa: E402
 
 
 def verify_desktop_tunnel(root, store, port):
@@ -65,6 +66,8 @@ def verify_desktop_tunnel(root, store, port):
                 if tunnel.poll() is None:
                     tunnel.terminate()
                 tunnel.communicate(timeout=5)
+        if os.environ.get("SUPPORT_USB_RDP_TEST") == "1":
+            verify_rdp_login(root, command, store, store.pair(paired))
     finally:
         server.terminate()
         server.wait(timeout=5)
