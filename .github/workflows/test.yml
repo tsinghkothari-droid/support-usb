@@ -74,8 +74,6 @@ jobs:
           docker build --build-arg WITH_PRIVATE_NETWORK=1 -f tests/Dockerfile -t support-usb-private-network .
           docker run -d --name private-network-test --privileged --cgroupns=private \
             --tmpfs /run --tmpfs /run/lock support-usb-private-network
-          docker exec private-network-test bash -ec \
-            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq network-manager wireguard-tools iputils-ping'
       - name: Verify a private WireGuard connection and route
         run: docker exec -e SUPPORT_USB_DISPOSABLE_TEST=1 private-network-test bash tests/integration_private_network.sh
       - if: always()
