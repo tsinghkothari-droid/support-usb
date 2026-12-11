@@ -1,5 +1,7 @@
 name: Test Debian installer disk guard
 on:
+  workflow_dispatch:
+  workflow_call:
   pull_request:
     paths:
       - 'usb/Debian-Preseed.py'
