@@ -13,13 +13,16 @@ ip -n support-peer link set peer-uplink up
 
 umask 077
 profile_dir=$(mktemp -d)
-wg genkey > "$profile_dir/controller.key"
+# Ubuntu confines wg to its standard key directory.
+install -d -m 0700 /etc/wireguard
+controller_key=$(mktemp --suffix=.key /etc/wireguard/support-peer.XXXXXX)
+wg genkey > "$controller_key"
 wg genkey > "$profile_dir/target.key"
-peer_key=$(wg pubkey < "$profile_dir/controller.key")
+peer_key=$(wg pubkey < "$controller_key")
 target_key=$(wg pubkey < "$profile_dir/target.key")
 ip -n support-peer link add wg-peer type wireguard
 ip -n support-peer addr add 10.253.0.1/32 dev wg-peer
-ip netns exec support-peer wg set wg-peer listen-port 51820 private-key "$profile_dir/controller.key" peer "$target_key" allowed-ips 10.253.0.2/32
+ip netns exec support-peer wg set wg-peer listen-port 51820 private-key "$controller_key" peer "$target_key" allowed-ips 10.253.0.2/32
 ip -n support-peer link set wg-peer up
 ip -n support-peer route add 10.253.0.2/32 dev wg-peer
 
@@ -32,6 +35,7 @@ PublicKey=$peer_key
 AllowedIPs=10.253.0.1/32
 Endpoint=192.0.2.2:51820
 PROFILE
+echo 'WireGuard peer ready in the isolated namespace.'
 initial_route=$(ip route show default)
 /usr/bin/python3 usb/Private-Network.py join "$profile_dir/target.conf"
 test "$(nmcli -g connection.autoconnect connection show support-wg)" = yes
