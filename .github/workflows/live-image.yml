@@ -73,25 +73,52 @@ jobs:
             artifacts/image-build.json
           compression-level: 0
           retention-days: 14
+  boot:
+    needs: image
+    name: Boot ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: bios-cd
+            flags: ''
+          - case: uefi-cd
+            flags: --uefi
+          - case: bios-usb
+            flags: --media usb
+          - case: late-usb
+            flags: --media usb --late-usb
+          - case: uefi-usb
+            flags: --uefi --media usb --check-network-report --check-usb-writer
+          - case: secure-usb
+            flags: --secure-boot --media usb
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: support-usb-image
+          path: artifacts
+      - name: Verify the test image
+        working-directory: artifacts
+        run: sha256sum --check --strict SHA256SUMS
       - name: Install the VM boot-test tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf xorriso
-      - name: Test legacy BIOS live boot
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --log artifacts/boot-bios.log
-      - name: Test UEFI live boot
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --log artifacts/boot-uefi.log
-      - name: Test BIOS with the hybrid ISO attached as USB storage
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --media usb --log artifacts/boot-bios-usb.log
-      - name: Test recovery when the USB appears late
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --media usb --late-usb --log artifacts/boot-late-usb.log
-      - name: Test UEFI with the hybrid ISO attached as USB storage
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --media usb --check-network-report --check-usb-writer --log artifacts/boot-uefi-usb.log
-      - name: Test UEFI Secure Boot with the hybrid ISO attached as USB storage
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --secure-boot --media usb --log artifacts/boot-secure-usb.log
+      - name: Run the recovery boot test
+        env:
+          BOOT_CASE: ${{ matrix.case }}
+          BOOT_FLAGS: ${{ matrix.flags }}
+        run: |
+          read -r -a flags <<< "$BOOT_FLAGS"
+          python3 tests/boot_iso.py artifacts/support-usb-amd64.iso "${flags[@]}" --log "artifacts/boot-$BOOT_CASE.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: boot-logs
-          path: artifacts/boot-*.log
+          name: boot-logs-${{ matrix.case }}
+          path: artifacts/boot-${{ matrix.case }}.log
           if-no-files-found: ignore
           retention-days: 14
   release-controller:
@@ -107,7 +134,7 @@ jobs:
     if: inputs.publish
     uses: ./.github/workflows/hermes-ubuntu.yml
   publish:
-    needs: [image, release-controller, release-ubuntu, release-fedora, release-hermes]
+    needs: [image, boot, release-controller, release-ubuntu, release-fedora, release-hermes]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
