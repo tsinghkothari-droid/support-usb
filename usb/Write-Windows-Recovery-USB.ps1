@@ -1,15 +1,49 @@
 param(
     [string] $Iso,
-    [string] $Checksums
+    [string] $Checksums,
+    [switch] $List
 )
+
+function Get-UsbDiskIssue {
+    param($Disk, [int] $StartupDisk)
+    if ($Disk.BusType -ne 'USB') { return 'The disk does not use USB.' }
+    if ($Disk.Number -eq $StartupDisk -or $Disk.IsBoot -ne $false -or $Disk.IsSystem -ne $false) {
+        return 'Windows could not exclude this disk from startup storage.'
+    }
+    if ($Disk.IsReadOnly -ne $false) { return 'Windows reports the disk as read-only or cannot confirm write access.' }
+    if ($Disk.IsOffline -ne $false) { return 'Windows reports the disk as offline or cannot confirm that it is online.' }
+    if ($Disk.Size -le 0 -or $Disk.LogicalSectorSize -le 0 -or -not $Disk.Path -or -not $Disk.UniqueId) {
+        return 'Windows did not report a usable disk identity and capacity.'
+    }
+}
 
 function Get-WritableUsbDisks {
     param($Disks, [int] $StartupDisk)
-    $Disks | Where-Object {
-        $_.Number -ne $StartupDisk -and $_.BusType -eq 'USB' -and
-        $_.IsBoot -eq $false -and $_.IsSystem -eq $false -and $_.IsReadOnly -eq $false -and
-        $_.IsOffline -eq $false -and $_.Size -gt 0 -and $_.LogicalSectorSize -gt 0 -and
-        $_.Path -and $_.UniqueId
+    $Disks | Where-Object { -not (Get-UsbDiskIssue $_ $StartupDisk) }
+}
+
+function Test-RecoveryImageFits {
+    param([long] $ImageSize, [long] $DiskSize, [int] $SectorSize)
+    $SectorSize -ge 512 -and $ImageSize -gt 0 -and $ImageSize -le $DiskSize -and
+        $ImageSize % $SectorSize -eq 0 -and $DiskSize % $SectorSize -eq 0
+}
+
+function Get-UsbAvailability {
+    param($Disks, [int] $StartupDisk, [nullable[long]] $ImageSize)
+    foreach ($disk in $Disks) {
+        if ($disk.BusType -ne 'USB') { continue }
+        $issue = Get-UsbDiskIssue $disk $StartupDisk
+        if (-not $issue -and $null -ne $ImageSize -and
+            -not (Test-RecoveryImageFits $ImageSize $disk.Size $disk.LogicalSectorSize)) {
+            $issue = 'The image does not fit the disk or its sector size.'
+        }
+        [pscustomobject]@{
+            Number = $disk.Number
+            Name = $disk.FriendlyName
+            SizeGB = [Math]::Round($disk.Size / 1e9, 2)
+            Available = -not $issue
+            Status = if ($issue) { $issue } else { 'Available' }
+        }
     }
 }
 
@@ -116,6 +150,24 @@ function Write-RecoveryImage {
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 $ErrorActionPreference = 'Stop'
+if ($List) {
+    $startup = Get-Partition -DriveLetter $env:SystemDrive.Substring(0, 1)
+    if (-not $startup) { throw 'Could not identify the Windows startup disk.' }
+    $imageSize = $null
+    if ($Iso) {
+        $file = Get-Item -LiteralPath $Iso
+        if ($file.PSIsContainer) { throw 'Select an ISO file for the size check.' }
+        $imageSize = $file.Length
+    }
+    $results = @(Get-UsbAvailability -Disks (Get-Disk) -StartupDisk $startup.DiskNumber -ImageSize $imageSize)
+    if (-not $results) {
+        Write-Host 'No external USB disk was detected. Check the connection or try another USB port.'
+        exit 1
+    }
+    $results | Format-Table Number, Name, SizeGB, Status -AutoSize -Wrap
+    if (-not ($results | Where-Object Available)) { exit 1 }
+    exit 0
+}
 $user = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run the Windows USB writer as administrator from the verified Support USB source folder.'
@@ -151,7 +203,7 @@ try {
     $disk = $selected[0]
     $identity = Get-RecoveryDiskIdentity $disk
     $sectors = [int]$disk.LogicalSectorSize
-    if ($sectors -lt 512 -or $image.Length -gt $disk.Size -or $image.Length % $sectors -or $disk.Size % $sectors) {
+    if (-not (Test-RecoveryImageFits $image.Length $disk.Size $sectors)) {
         throw 'The image does not fit the selected disk or its sector size.'
     }
     if ((Read-Host "Type ERASE $number to replace all data on $($disk.FriendlyName)") -cne "ERASE $number") {

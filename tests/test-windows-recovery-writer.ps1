@@ -18,6 +18,21 @@ $mounted[3].IsReadOnly = $true
 $eligible = @(Get-WritableUsbDisks $mounted 0)
 if ($eligible.Count -ne 1 -or $eligible[0].Number -ne 4) { throw 'The USB eligibility filter failed.' }
 
+$report = @(Get-UsbAvailability -Disks $mounted -StartupDisk 0 -ImageSize 4096)
+if ($report.Count -ne 4 -or ($report | Where-Object Number -eq 1)) {
+    throw 'Preflight reported an internal non-USB disk.'
+}
+$ready = @($report | Where-Object Available)
+if ($ready.Count -ne 1 -or $ready[0].Number -ne 4) { throw 'Preflight offered an ineligible USB disk.' }
+if (($report | Where-Object Number -eq 3).Status -notmatch 'read-only') {
+    throw 'Preflight did not explain the read-only device.'
+}
+$tooSmall = @(Get-UsbAvailability -Disks $mounted -StartupDisk 0 -ImageSize 5000000000 | Where-Object Number -eq 4)
+if ($tooSmall[0].Available -or $tooSmall[0].Status -notmatch 'does not fit') {
+    throw 'Preflight failed to check image size.'
+}
+Write-Host 'PASS Windows USB preflight reports policy and size checks without opening raw disks.'
+
 $volumePath = '\\?\Volume{a66babec-309d-11e9-971d-806e6f6e6963}\'
 $paths = @(Get-UsbVolumePaths ([pscustomobject]@{AccessPaths = @($volumePath, 'X:\'); DriveLetter = 'X'}))
 if ($paths.Count -ne 1 -or $paths[0] -cne $volumePath.TrimEnd('\')) {
