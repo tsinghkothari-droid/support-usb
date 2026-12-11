@@ -92,12 +92,24 @@ def scan(host, port):
     return {"host": host, "port": port, "host_key": key, "fingerprint": fingerprint(key)}
 
 
-def execute(device, identity, packet):
+def pinned_ssh_args(device, identity, known):
     host = host_address(device["host"])
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.@\\-]{0,63}", device["username"]):
         raise ValueError("Invalid remote username")
     port = int(device["port"])
     key = public_key(device["host_key"])
+    known.write_text(f"[{host}]:{port} {key}\n" if port != 22 else f"{host} {key}\n")
+    known.chmod(0o600)
+    args = [shutil.which("ssh") or "ssh", "-F", os.devnull,
+            "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
+            "-o", "ForwardAgent=no", "-o", "ConnectTimeout=8",
+            "-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlgorithms=ssh-ed25519",
+            "-o", f"UserKnownHostsFile={known}", "-o", f"GlobalKnownHostsFile={os.devnull}",
+            "-i", str(identity), "-p", str(port), "-l", device["username"]]
+    return args, host
+
+
+def execute(device, identity, packet):
     timeout = max(1, min(int(packet.get("timeout", 60)), 120))
     if device["transport"] == "session":
         command = "support-usb:" + base64.b64encode(json.dumps(packet).encode()).decode()
@@ -108,13 +120,5 @@ def execute(device, identity, packet):
     else:
         command = "sh -lc " + shlex.quote(packet["command"])
     with tempfile.TemporaryDirectory(prefix="support-usb-ssh-") as directory:
-        known = Path(directory) / "known_hosts"
-        known.write_text(f"[{host}]:{port} {key}\n" if port != 22 else f"{host} {key}\n")
-        known.chmod(0o600)
-        args = [shutil.which("ssh") or "ssh", "-F", os.devnull,
-                "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
-                "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=8",
-                "-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlgorithms=ssh-ed25519",
-                "-o", f"UserKnownHostsFile={known}", "-o", f"GlobalKnownHostsFile={os.devnull}",
-                "-i", str(identity), "-p", str(port), "-l", device["username"], host, command]
-        return run_bounded(args, timeout + 10)
+        args, host = pinned_ssh_args(device, identity, Path(directory) / "known_hosts")
+        return run_bounded([*args, "-o", "ClearAllForwardings=yes", host, command], timeout + 10)
