@@ -39,13 +39,13 @@ That choice can reduce Wi-Fi support. The product's original source remains MIT 
 7. Enter the controller's reachable IP. Choose the access mode. Compare the fingerprint in the owner console.
 8. Open **Stop support session** when finished. Powering off the live environment also ends access.
 
-### Write the recovery USB from macOS
+### Write the recovery USB from macOS or Linux
 
 Download the release ISO, `SHA256SUMS`, and `support-usb-source.zip`.
 Verify the checksum file using the attestation command in the release notes.
 Run the same command with `support-usb-source.zip` in place of `SHA256SUMS` before opening the writer.
-Place `SHA256SUMS` next to the ISO. Extract the verified source archive, open **Write Recovery USB.command**,
-and select the ISO.
+Place `SHA256SUMS` next to the ISO and extract the verified source archive.
+On macOS, open **Write Recovery USB.command** and select the ISO.
 
 From a terminal, run this command in the extracted folder.
 
@@ -55,12 +55,16 @@ sudo /usr/bin/python3 usb/Write-Recovery-USB.py /path/to/support-usb-amd64.iso
 
 Place `SHA256SUMS` next to the ISO or select it with `--checksums`.
 The script checks the ISO, lists writable external USB drives, and asks you to confirm the exact drive.
-The write replaces the selected drive's partition layout. The script reads back the image and ejects the drive after verification.
-The writer passed a full-image write and raw read-back on a disposable macOS virtual disk.
+The write replaces the selected drive's partition layout. The script reads back the image before reporting success.
+On macOS, it ejects the verified drive. The macOS writer passed a full write and read-back on a virtual disk.
+
+On Linux, unmount the USB volumes before running the terminal command. Choose its whole-device path, such as `/dev/sdb`.
+The writer checks exclusive access before it writes. It flushes the Linux block cache before it reads back the data.
+
 Physical USB writing and booting with this writer still need hardware tests.
 
 The owner console runs on a separate computer. A trusted VPN can provide reachability across networks.
-Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall exception.
+For your own WireGuard network, [import a private profile](PRIVATE-NETWORK.md) on the Linux target.
 
 ## Recover from a boot or network failure
 
