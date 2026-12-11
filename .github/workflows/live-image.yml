@@ -84,7 +84,7 @@ jobs:
       - name: Test recovery when the USB appears late
         run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --media usb --late-usb --log artifacts/boot-late-usb.log
       - name: Test UEFI with the hybrid ISO attached as USB storage
-        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --media usb --check-network-report --log artifacts/boot-uefi-usb.log
+        run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --uefi --media usb --check-network-report --check-usb-writer --log artifacts/boot-uefi-usb.log
       - name: Test UEFI Secure Boot with the hybrid ISO attached as USB storage
         run: python3 tests/boot_iso.py artifacts/support-usb-amd64.iso --secure-boot --media usb --log artifacts/boot-secure-usb.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
