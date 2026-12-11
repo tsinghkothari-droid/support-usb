@@ -44,9 +44,10 @@ Check detailed logs with `sudo journalctl -u support-usb-hermes-bootstrap -f`.
 The gateway runs before login once setup completes. Connect your model account in Hermes when ready.
 
 If you selected SSH, Ubuntu installs OpenSSH after first boot when it can reach the package archive.
-Check progress with `sudo journalctl -u support-usb-ssh`. Once it is ready, run
-`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256` on Ubuntu.
-Compare that fingerprint in the owner console and pair using **Existing SSH server**, port **22**, and your Ubuntu username.
+Open **Ubuntu Support Connection** in Applications. It shows setup progress, then lists the account, addresses,
+port, and fingerprint the owner console needs. From a terminal, run
+`python3 /usr/local/lib/support-usb-ssh/Ubuntu-Connection.py YOUR_UBUNTU_USERNAME`.
+Compare the fingerprint in the owner console before you approve pairing.
 Use a trusted LAN or private VPN for access. The controller's public key authorizes the Ubuntu account.
 
 If disk verification fails, read the early-command error in the installer logs. Check the original disk and its

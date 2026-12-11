@@ -172,3 +172,11 @@ class AutoinstallTests(unittest.TestCase):
             self.assertIn("AllowUsers operator\n", config)
             self.assertEqual((root / "usr/local/lib/support-usb-ssh/controller.pub").read_text(), key + "\n")
             subprocess.run(["sh", "-n", root / "usr/local/lib/support-usb-ssh/install.sh"], check=True)
+            desktop = root / "usr/local/share/applications/support-usb-ubuntu-connection.desktop"
+            command = next(line.removeprefix("Exec=") for line in desktop.read_text().splitlines()
+                           if line.startswith("Exec="))
+            python, launcher, account, mode = command.split()
+            self.assertEqual(python, "/usr/bin/python3")
+            self.assertEqual(account, "operator")
+            self.assertEqual(mode, "--desktop")
+            self.assertTrue((root / launcher.lstrip("/")).is_file())

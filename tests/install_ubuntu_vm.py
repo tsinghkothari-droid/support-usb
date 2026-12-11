@@ -40,6 +40,10 @@ test -s /usr/local/bin/support-usb-hermes-desktop
 status=$(/usr/bin/python3 /usr/local/bin/support-usb-hermes-desktop status) || test "$?" -eq 1
 echo "$status" | grep -Eq '^(Setup is waiting to start|Setup is running|Setup stopped|The Hermes service is|Hermes is running)'
 systemctl is-enabled --quiet support-usb-ssh.timer
+test -r /usr/local/share/applications/support-usb-ubuntu-connection.desktop
+card=$(runuser -u supportowner -- python3 /usr/local/lib/support-usb-ssh/Ubuntu-Connection.py supportowner) || test "$?" -eq 1
+echo "$card" | grep -qx 'Account: supportowner'
+echo "$card" | grep -qx 'Port: 22'
 grep -qx 'AuthenticationMethods publickey' /etc/ssh/sshd_config.d/00-support-usb.conf
 test "$(DCONF_PROFILE=gdm dconf read /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type)" = "'nothing'"
 grep -qx 'HandleLidSwitchExternalPower=ignore' /etc/systemd/logind.conf.d/70-support-usb-ac.conf
