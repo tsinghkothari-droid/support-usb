@@ -43,6 +43,14 @@ if sys.argv[2] == 'check-network-report':
     assert 'Kernel driver in use: e1000' in output and 'Mass Storage' in output, output
     assert 'Unavailable:' not in output, output
     assert 'Linux has a route to the controller address.' in output, output
+    report = pathlib.Path('/tmp/support-usb-shareable-network.txt')
+    run('runuser', '-u', 'support', '--', 'python3', '/opt/support-usb/Network-Check.py',
+        '--controller', '127.0.0.1', '--save', str(report))
+    saved = report.read_text()
+    assert 'Linux has a route to the controller address.' in saved, saved
+    assert 'PCI network device IDs' in saved and 'USB device IDs' in saved, saved
+    assert '127.0.0.1' not in saved, saved
+    assert report.stat().st_mode & 0o777 == 0o600
 if sys.argv[1] == 'usb':
     media = run('findmnt', '--noheadings', '--output', 'SOURCE', '--types', 'iso9660').splitlines()
     assert len(media) == 1, media

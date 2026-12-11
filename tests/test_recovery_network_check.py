@@ -1,10 +1,13 @@
 import runpy
+import stat
+from tempfile import TemporaryDirectory
 from pathlib import Path
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SUMMARY = runpy.run_path(ROOT / "usb" / "Network-Check.py")["network_summary"]
+REPORT = runpy.run_path(ROOT / "usb" / "Network-Check.py")
+SUMMARY = REPORT["network_summary"]
 
 
 class NetworkSummaryTests(unittest.TestCase):
@@ -31,3 +34,36 @@ class NetworkSummaryTests(unittest.TestCase):
         self.assertIn("could not list", SUMMARY(None, None, None, "", False)[0])
         self.assertIn("no Wi-Fi adapter", SUMMARY("lo:loopback:connected (externally)", "", None, "", False)[0])
         self.assertIn("no route to the controller", SUMMARY(None, None, None, "", False)[1])
+
+
+
+class ShareableNetworkReportTests(unittest.TestCase):
+    def test_saves_only_static_notes_and_allowlisted_hardware_tokens(self):
+        def check(stdout):
+            return {"exit_code": 0, "stdout": stdout, "stderr": "", "truncated": False}
+
+        results = {
+            "Network devices": check("wlp2s0:wifi:connected"),
+            "IPv4 routes": check("default via 192.168.1.1"),
+            "IPv6 routes": check(""),
+            "Local addresses": check("wlp2s0 inet 192.168.1.99 ether 22:33:44:55:66:77"),
+            "PCI network devices and drivers": check("Wi-Fi device [8086:1234]\n  Kernel driver in use: iwlwifi"),
+            "USB devices": check("Bus 001 Device 003: ID 0123:4567 Secret USB label"),
+            "Route to controller": {"error": "Private hostname and 192.168.1.100"},
+        }
+        report = REPORT["format_report"](results, True, shareable=True)
+        self.assertIn("Connected through Wi-Fi.", report)
+        self.assertIn("8086:1234", report)
+        self.assertIn("0123:4567", report)
+        self.assertIn("iwlwifi", report)
+        for value in ("wlp2s0", "192.168.", "22:33:44:55:66:77", "Secret USB label", "Private hostname"):
+            self.assertNotIn(value, report)
+
+    def test_save_uses_a_private_file_and_keeps_existing_files(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "test-report.txt"
+            REPORT["save_report"](path, "test report")
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            with self.assertRaises(FileExistsError):
+                REPORT["save_report"](path, "other data")
+            self.assertEqual(path.read_text(), "test report")

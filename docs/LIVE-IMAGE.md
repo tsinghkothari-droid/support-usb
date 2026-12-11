@@ -79,6 +79,8 @@ Version 0.1 does not configure a VPN, relay, NAT traversal, or a firewall except
   Run `sh /opt/support-usb/Stop-Linux.sh --terminal` to stop the session.
 - **Wi-Fi or SSH is unavailable.** Open **Check network** on the live desktop. From a text console, run `python3 /opt/support-usb/Network-Check.py`. Check whether Linux sees the adapter, shows an active driver, and has an IP address. The report also shows blocked wireless radios. If the adapter cannot start, use wired Ethernet or a USB Wi-Fi adapter that Linux already supports. If both computers can reach the internet but cannot reach each other, check whether the router or hotspot isolates clients.
   Add `--controller IP` to check the local route to the controller. Use the controller's LAN or VPN address.
+  Select **Save shareable report** to save the network summary and hardware IDs without addresses, names, or raw tool output.
+  From a text console, use `python3 /opt/support-usb/Network-Check.py --save network-report.txt`.
 
 The [Debian live-boot manual](https://manpages.debian.org/trixie/live-boot-doc/live-boot.7.en.html) describes live filesystem discovery and boot options.
 
