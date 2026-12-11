@@ -25,5 +25,7 @@ For computers already on the same Tailscale network, pair with the target's VPN 
 The source archive includes an experimental Ubuntu Desktop installer seed with optional Wi-Fi and first boot Hermes setup.
 Use the official Ubuntu Desktop 24.04 installer with that recipe. The Support USB live image is the support environment.
 The Fedora 44 Workstation recipe uses the official Everything network installer and wired networking. The release tests verify graphical login on the selected disk and confirm that a wrong machine record leaves both virtual disks unchanged.
-This preview provides terminal diagnostics and repairs over SSH. Set up your VPN separately for access across networks.
+This preview provides terminal diagnostics and repairs over SSH.
+The owner can also open an RDP tunnel to a paired SSH target that already runs an RDP server.
+Set up your VPN separately for access across networks.
 This is a tested development prototype, not a finished commercial product.

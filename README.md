@@ -165,7 +165,7 @@ See [VALIDATION.md](docs/VALIDATION.md) for results and remaining gaps.
 ## Commercial direction
 
 Original source is MIT licensed and can be used commercially. Dependencies and OS images retain their own licenses.
-The next steps are signed bootable releases, tested Windows session provisioning, remote desktop support, a relay/VPN workflow, and distribution-specific installation adapters.
+The next steps include tested Windows session provisioning, private network setup, and more distribution-specific installation adapters.
 Each installation adapter must bind approval to a verified machine and disk identity. An insertion event is never sufficient disk-erasure consent.
 Commercial releases also need hardware tests, secure updates, incident response, and support policies.
 
